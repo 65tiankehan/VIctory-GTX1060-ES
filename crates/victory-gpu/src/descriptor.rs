@@ -449,12 +449,11 @@ pub(crate) fn sync_heaps() {
             let taken = written.take(start as usize, end as usize);
             phase.end();
             spent[0] += since(began);
-            for (range_from, range_end) in taken {
-                let mut page = range_from & !(crate::watch::PAGE - 1);
-                while page < range_end {
-                    parts.push((page.max(range_from), (page + crate::watch::PAGE).min(range_end), false));
-                    page += crate::watch::PAGE;
-                }
+            // Whole records, each in one part only (foxhound #504 / Darner #163):
+            // prevents skipping a descriptor record that straddles a 4 KiB watch-page
+            // boundary when only its second page was written.
+            for (p_from, p_to) in sync_record_parts(taken, start as usize, step, mirrored_count) {
+                parts.push((p_from, p_to, false));
             }
         }
         // The marks' runs are short: more of them a job.
@@ -476,10 +475,19 @@ pub(crate) fn sync_heaps() {
             for &(from, to, check) in parts.chunks(pages_a_job).nth(n).unwrap_or_default() {
                 let checking = check.then(std::time::Instant::now);
                 let slots = changed_slots(from, to, start as usize, step, mirrored_count);
-                // A record that straddles the range's ends is left
-                // to the range that holds its first byte.
-                let first = ((from - start as usize) as u64).div_ceil(step).max(slots.start);
-                let lead = (start + first * step) as usize;
+                if slots.is_empty() {
+                    continue;
+                }
+                // Non-port parts come from `sync_record_parts` (whole records,
+                // including any single record crossing a watch-page boundary:
+                // foxhound #504). Port fallback check pages may still start
+                // unaligned, so keep `div_ceil` only when `port && check`.
+                let (first, lead, to) = if !port {
+                    (slots.start, from, (start + slots.end * step) as usize)
+                } else {
+                    let first = ((from - start as usize) as u64).div_ceil(step).max(slots.start);
+                    (first, (start + first * step) as usize, to)
+                };
                 let records: &[u8] = if in_place {
                     // Read where they are, each record once, and compared
                     // as it is read (`host::Copied::changes_in_place`).
@@ -807,6 +815,37 @@ pub(crate) fn sync_line(frames: f64) {
     );
 }
 
+/// The parts of a heap to look at for the written byte ranges `taken`: the
+/// records (of `step` bytes from `start`, the first `count`) any of them
+/// touches, each in exactly one part. A part is a run of whole records within
+/// one watch page, or a single record that crosses a page boundary, so that a
+/// failed read of one page cannot hide the records of its neighbour.
+/// Ported from foxhound #504 / Darner #163 (GPL-3.0).
+#[cfg(windows)]
+fn sync_record_parts(mut taken: Vec<(usize, usize)>, start: usize, step: u64, count: u32) -> Vec<(usize, usize)> {
+    if !taken.is_sorted_by_key(|part| part.0) {
+        taken.sort_unstable();
+    }
+    let mut parts = Vec::new();
+    let mut next = 0;
+    for (from, to) in taken {
+        if from >= to {
+            continue;
+        }
+        let slots = changed_slots(from, to, start, step, count);
+        let mut index = slots.start.max(next);
+        while index < slots.end {
+            let at = start + (index * step) as usize;
+            let left = crate::watch::PAGE - at % crate::watch::PAGE;
+            let n = (left as u64 / step).max(1).min(slots.end - index);
+            parts.push((at, at + (n * step) as usize));
+            index += n;
+        }
+        next = next.max(slots.end);
+    }
+    parts
+}
+
 /// Title descriptor slots in a changed byte range that have host counterparts.
 /// `range_end` is exclusive.
 #[cfg(windows)]
@@ -1101,14 +1140,18 @@ struct Views {
 /// table is looked up here, on several recording threads at once in the
 /// world. Readers share it; only a view not seen before (a new table entry
 /// or shape) and a released resource take it alone.
-static VIEWS: std::sync::RwLock<Views> = std::sync::RwLock::new(Views {
-    list: Vec::new(),
-    index: std::collections::BTreeMap::new(),
-    by_resource: std::collections::BTreeMap::new(),
-    free: Vec::new(),
-    shapes: Vec::new(),
-    shape_index: std::collections::BTreeMap::new(),
-});
+static VIEWS: crate::listcpu::ReadMostly<Views> = crate::listcpu::ReadMostly::new(
+    Views {
+        list: Vec::new(),
+        index: std::collections::BTreeMap::new(),
+        by_resource: std::collections::BTreeMap::new(),
+        free: Vec::new(),
+        shapes: Vec::new(),
+        shape_index: std::collections::BTreeMap::new(),
+    },
+    crate::listcpu::views_sharded,
+    0,
+);
 pub(crate) const VIEW_TAG: u32 = u32::from_le_bytes(*b"vVIE");
 
 /// A record is the tag and two words, `i` and `generation` (the host keeps
@@ -1295,12 +1338,12 @@ fn words_for(view: View) -> [u32; 2] {
     views_write().entry(view)
 }
 
-fn views_read() -> std::sync::RwLockReadGuard<'static, Views> {
-    VIEWS.read().unwrap_or_else(|e| e.into_inner())
+fn views_read() -> crate::listcpu::ReadGuard<'static, Views> {
+    VIEWS.read()
 }
 
-fn views_write() -> std::sync::RwLockWriteGuard<'static, Views> {
-    VIEWS.write().unwrap_or_else(|e| e.into_inner())
+fn views_write() -> crate::listcpu::WriteGuard<'static, Views> {
+    VIEWS.write()
 }
 
 /// For the memory line: the distinct views kept ([`Views`]), those of them
@@ -1536,6 +1579,73 @@ fn words<const N: usize>(desc: *const [u32; N]) -> Option<[u32; N]> {
     (!desc.is_null()).then(|| unsafe { desc.read_unaligned() })
 }
 
+/// Whether placed SRV/UAV descriptions drop ABI padding and inactive union
+/// words before two views count as the same shape (`VICTORY_PLACED_NORMAL`,
+/// on unless `=0`). From VIctory-LITE: dirty padding otherwise grows the
+/// shape table by gigabytes on a 16–20 GB PC.
+fn placed_normal() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PLACED_NORMAL").is_none_or(|v| v != "0"))
+}
+
+/// Canonical placed resource description (VIctory-NVIDIA 4eead678, via LITE).
+/// Words 1 and 13 are ABI padding.
+fn placed_resource_words(desc: *const [u32; 14]) -> Option<[u32; 14]> {
+    if !placed_normal() {
+        return words(desc);
+    }
+    if desc.is_null() {
+        return None;
+    }
+    let src = desc.cast::<u32>();
+    let mut fields = [0; 14];
+    // SAFETY: the caller supplies a possibly unaligned 56-byte resource desc.
+    unsafe {
+        fields[0] = src.read_unaligned();
+        fields[2..13].copy_from_slice(&src.add(2).cast::<[u32; 11]>().read_unaligned());
+    }
+    Some(fields)
+}
+
+/// Canonical placed SRV/UAV (VIctory-NVIDIA 144aca0f, via LITE).
+/// The first ten words are the host view; the last six stay as the title wrote them.
+fn placed_view_words(desc: *const [u32; 16], unordered: bool, resource_kind: u32) -> Option<[u32; 16]> {
+    if !placed_normal() {
+        return words(desc);
+    }
+    if desc.is_null() {
+        return None;
+    }
+    let src = desc.cast::<u32>();
+    // SAFETY: the caller supplies a possibly unaligned 64-byte description.
+    let dimension = unsafe { src.add(1).read_unaligned() };
+    let (start, used) = if unordered {
+        const USED: [usize; 9] = [0, 7, 1, 3, 2, 4, 0, 2, 3];
+        (2, USED.get(dimension as usize).copied())
+    } else {
+        const USED: [usize; 12] = [0, 5, 3, 5, 4, 6, 0, 2, 3, 3, 5, 2];
+        (4, USED.get(dimension as usize).copied())
+    };
+    let Some(used) = used.filter(|_| {
+        dimension != 0 && (1..=4).contains(&resource_kind) && (resource_kind == 1) == (dimension == 1)
+    }) else {
+        return words(desc);
+    };
+    let mut fields = [0; 16];
+    // SAFETY: every index stays inside the 16 words the title passed.
+    unsafe {
+        fields[..if unordered { 2 } else { 3 }]
+            .iter_mut()
+            .enumerate()
+            .for_each(|(i, out)| *out = src.add(i).read_unaligned());
+        for i in start..start + used {
+            fields[i] = src.add(i).read_unaligned();
+        }
+        fields[10..].copy_from_slice(&src.add(10).cast::<[u32; 6]>().read_unaligned());
+    }
+    Some(fields)
+}
+
 /// Device method.
 pub(crate) extern "system" fn create_cbv(_: This, desc: *const [u32; 4], handle: u64) {
     if let Some([lo, hi, size, _]) = words(desc) {
@@ -1575,7 +1685,9 @@ pub(crate) extern "system" fn create_placed_srv(
     desc: *const [u32; 16],
     handle: u64,
 ) {
-    if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
+    if let Some(resource) = placed_resource_words(resource)
+        && let Some(desc) = placed_view_words(desc, false, resource[0])
+    {
         record(handle, View::Placed(false, resource, desc));
     }
 }
@@ -1586,7 +1698,9 @@ pub(crate) extern "system" fn create_placed_uav(
     desc: *const [u32; 16],
     handle: u64,
 ) {
-    if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
+    if let Some(resource) = placed_resource_words(resource)
+        && let Some(desc) = placed_view_words(desc, true, resource[0])
+    {
         record(handle, View::Placed(true, resource, desc));
     }
 }
@@ -1985,14 +2099,19 @@ mod tests {
         let at = slots.as_ptr() as u64;
         // A resource description and a view no other test uses.
         let resource: [u32; 14] = std::array::from_fn(|k| 0x5ee0_0000 + k as u32);
+        let mut expected_resource = resource;
+        if placed_normal() {
+            expected_resource[1] = 0;
+            expected_resource[13] = 0;
+        }
         let mut desc: [u32; 16] = std::array::from_fn(|k| 0x7a70_0000 + k as u32);
         let mine = |v: &View| match v {
             View::Constant(address, _) => (0x6_0000_0000..0x6_1000_0000).contains(address),
-            View::Placed(_, r, _) => *r == resource,
+            View::Placed(_, r, _) => *r == expected_resource,
             _ => false,
         };
-        let entries = || VIEWS.read().unwrap().list.iter().filter(|(v, _)| mine(v)).count();
-        let shapes = || VIEWS.read().unwrap().shapes.iter().filter(|s| s.1 == resource).count();
+        let entries = || VIEWS.read().list.iter().filter(|(v, _)| mine(v)).count();
+        let shapes = || VIEWS.read().shapes.iter().filter(|s| s.1 == expected_resource).count();
         for n in 0..20_000u64 {
             let address = 0x6_0000_0000 + n * 0x100;
             create_cbv(null, &[address as u32, (address >> 32) as u32, 512, 0], at);
@@ -2000,18 +2119,18 @@ mod tests {
             let placed = 0xd_4940_0000 + n * 0x1_0000;
             (desc[10], desc[11]) = (placed as u32, (placed >> 32) as u32);
             create_placed_srv(null, &resource, &desc, at);
-            assert_eq!(view(at), Some(View::Placed(false, resource, desc)));
+            assert_eq!(view(at), Some(View::Placed(false, expected_resource, desc)));
         }
         assert_eq!(entries(), 0, "no table entries");
         assert_eq!(shapes(), 1, "one shape for 20,000 placed views");
         // The same shape, unordered: another shape.
         create_placed_uav(null, &resource, &desc, at);
-        assert_eq!(view(at), Some(View::Placed(true, resource, desc)));
+        assert_eq!(view(at), Some(View::Placed(true, expected_resource, desc)));
         assert_eq!(shapes(), 2);
         // Placed memory past 1 TiB (not title memory) is a table entry.
         (desc[10], desc[11]) = (0, 0x100);
         create_placed_srv(null, &resource, &desc, at);
-        assert_eq!(view(at), Some(View::Placed(false, resource, desc)));
+        assert_eq!(view(at), Some(View::Placed(false, expected_resource, desc)));
         assert_eq!(entries(), 1);
         // A record's words are the same for the same view (the host knows
         // a slot's view by them), and differ with the address.
@@ -2023,6 +2142,79 @@ mod tests {
         assert_eq!(words(at), words(other.as_ptr() as u64));
         create_cbv(null, &[0x140, 6, 512, 0], other.as_ptr() as u64);
         assert_ne!(words(at), words(other.as_ptr() as u64));
+    }
+
+    /// Dirty ABI padding and inactive union words collapse to one shape.
+    #[test]
+    fn placed_views_normalize_padding_and_inactive_union_words() {
+        if !inline() || !placed_normal() {
+            return;
+        }
+        let null = std::ptr::null();
+        let slots = [0u64; 4];
+        let at = slots.as_ptr() as u64;
+
+        let mut res_a = [0u32; 14];
+        res_a[0] = 3;
+        res_a[1] = 0xDEAD_BEEF;
+        res_a[4] = 0x1357_2468;
+        res_a[13] = 0xCAFE_BABE;
+        let mut res_b = res_a;
+        res_b[1] = 0x1111_2222;
+        res_b[13] = 0x3333_4444;
+        let mut expected_res = res_a;
+        expected_res[1] = 0;
+        expected_res[13] = 0;
+
+        let mut srv_a = [0u32; 16];
+        srv_a[0] = 28;
+        srv_a[1] = 4;
+        srv_a[2] = 5768;
+        srv_a[3] = 0xAAAA_BBBB;
+        srv_a[5] = 4;
+        srv_a[8] = 0xCCCC_DDDD;
+        srv_a[9] = 0xEEEE_FFFF;
+        srv_a[10] = 0x4000_0000;
+        srv_a[11] = 0x0000_000d;
+        srv_a[12] = 0x1234_5678;
+        let mut srv_b = srv_a;
+        srv_b[3] = 0x5555_6666;
+        srv_b[8] = 0x7777_8888;
+        srv_b[9] = 0x9999_0000;
+        let mut expected_srv = srv_a;
+        expected_srv[3] = 0;
+        expected_srv[8] = 0;
+        expected_srv[9] = 0;
+
+        create_placed_srv(null, &res_a, &srv_a, at);
+        assert_eq!(view(at), Some(View::Placed(false, expected_res, expected_srv)));
+        create_placed_srv(null, &res_b, &srv_b, at);
+        assert_eq!(view(at), Some(View::Placed(false, expected_res, expected_srv)));
+
+        let mut uav_a = [0u32; 16];
+        uav_a[0] = 28;
+        uav_a[1] = 4;
+        uav_a[2] = 1;
+        for w in &mut uav_a[4..10] {
+            *w = 0xBEEF_0001;
+        }
+        uav_a[10] = 0x4001_0000;
+        uav_a[11] = 0x0000_000d;
+        uav_a[15] = 0x8765_4321;
+        let mut uav_b = uav_a;
+        for w in &mut uav_b[4..10] {
+            *w = 0xCAFE_0002;
+        }
+        let mut expected_uav = uav_a;
+        expected_uav[4..10].fill(0);
+
+        create_placed_uav(null, &res_a, &uav_a, at);
+        assert_eq!(view(at), Some(View::Placed(true, expected_res, expected_uav)));
+        create_placed_uav(null, &res_b, &uav_b, at);
+        assert_eq!(view(at), Some(View::Placed(true, expected_res, expected_uav)));
+
+        let shapes = VIEWS.read().shapes.iter().filter(|s| s.1 == expected_res).count();
+        assert_eq!(shapes, 2, "one SRV shape and one UAV shape");
     }
 
     /// A released resource's views go stale; the same view of a new

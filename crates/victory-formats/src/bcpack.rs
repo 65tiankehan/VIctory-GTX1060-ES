@@ -100,6 +100,9 @@ pub struct Tables {
     bc5: Vec<Plain>,
     bc6: Vec<(Bc6Ep, Bc6Ix)>,
     bc7: Vec<(Bc7Ep, Bc7Ix)>,
+    /// Three BCPack decoder fixes (`VICTORY_BCPACK_FIXES=1`; ported from
+    /// victory-tapin r24 / fxceless cd4402f405 / Marvisak PR #2648 & #2649).
+    fixes: bool,
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -121,17 +124,21 @@ impl Reader<'_> {
 impl Tables {
     /// The tables VIctory ships with.
     pub fn builtin() -> Result<Tables, Error> {
-        Tables::parse(include_bytes!("bcpack-tables.bin"))
+        Tables::builtin_with(false)
     }
 
-    /// Reads the table file: 128 x 9 u16 model frequencies (per bucket, the
-    /// frequency of each of its symbols), the rank tables (BC1 256 B, BC3
-    /// alpha 64 B and colour 256 B, BC4 64 B, BC5 64 B), 512 u16 BC7 control
-    /// words, then 255 dictionary entries per format in format order: BC1
-    /// 6 + 16 B, BC3 8 + 32 B, BC4 2 + 16 B, BC5 4 + 32 B, BC6H (u8 mode,
-    /// 12 u16, u8 mode, 16 i16), BC7 (u16 control, 24 u16, 2 u8, 2 B,
-    /// 16 + 15 i16). Little-endian, no padding. Every model must tile 65536.
+    /// [`Tables::builtin`], with the three decoder fixes if `fixes`.
+    pub fn builtin_with(fixes: bool) -> Result<Tables, Error> {
+        Tables::parse_with(include_bytes!("bcpack-tables.bin"), fixes)
+    }
+
+    /// [`Tables::parse_with`] without the fixes.
     pub fn parse(bytes: &[u8]) -> Result<Tables, Error> {
+        Tables::parse_with(bytes, false)
+    }
+
+    /// Reads the table file with optional decoder fixes (`VICTORY_BCPACK_FIXES=1`).
+    pub fn parse_with(bytes: &[u8], fixes: bool) -> Result<Tables, Error> {
         if bytes.len() != TABLES_SIZE {
             return Err(Error("table file has the wrong size"));
         }
@@ -210,7 +217,7 @@ impl Tables {
             })
             .collect();
         let bc7 = (0..DICTIONARY)
-            .map(|_| {
+            .map(|entry| {
                 let mut ep = Bc7Ep {
                     ctrl: r.u16(),
                     ..Default::default()
@@ -222,10 +229,15 @@ impl Tables {
                     bits: [r.u8(), r.u8()],
                     ..Default::default()
                 };
-                // Unused: the widths again in all entries but the first.
-                r.u16();
-                // Only 15 slots for set 1, which no entry uses (0 bits).
-                for v in &mut ix.ix.as_flattened_mut()[..31] {
+                // First BC7 dictionary entry has all 32 indices directly after widths
+                // (fxceless cd4402f405); others repeat widths first (unused).
+                let slots = if fixes && entry == 0 {
+                    32
+                } else {
+                    r.u16();
+                    31
+                };
+                for v in &mut ix.ix.as_flattened_mut()[..slots] {
                     *v = r.u16() as i16;
                 }
                 (ep, ix)
@@ -248,6 +260,7 @@ impl Tables {
             bc5,
             bc6,
             bc7,
+            fixes,
         })
     }
 }
@@ -344,9 +357,8 @@ impl Lane {
             return Ok(());
         }
         let mut x = self.x;
-        if x < LOW
-            && let Some(b) = self.latch.take()
-        {
+        let refill = if x < LOW { self.latch.take() } else { None };
+        if let Some(b) = refill {
             self.left = self.left.wrapping_sub(1);
             x = x << 8 | u32::from(b);
         }
@@ -374,12 +386,16 @@ impl Lane {
             // At exactly 2^24 the lane neither reads nor decodes again; only a
             // lane that has delivered its symbols may end up there.
             self.x = x;
+        } else if t.fixes && refill.is_some() && x < LOW {
+            // Marvisak PR #2649: keep a refill split across fragment boundary for one drain step.
+            self.x = x;
         } else {
-            // The fragment ends; a byte read in this step does not reach the carried state.
             self.phase = 0;
             self.need = self.latch.is_none();
             if self.reset {
                 self.x = 0;
+            } else if t.fixes && self.x != x {
+                self.x = x;
             }
         }
         Ok(())
@@ -425,13 +441,19 @@ fn lanes(
     let (mut pos, mut done, mut idle) = (0, 0u32, 0);
     // Where symbol `pos` of lane 0 goes; lane j's is `per * j` further on.
     let mut at = 0;
-    while pos < blocks * per {
+    let symbols = blocks * per;
+    while pos < symbols {
         let (mut taken, mut moved) = (0, false);
         for (j, lane) in lanes.iter_mut().enumerate() {
             let bit = 1 << j;
             let before = taken;
             if !lane.stalled {
                 lane.step(t)?;
+            }
+            // Marvisak PR #2648: once a lane delivered its last symbol and drained
+            // its payload, do not start a new header stealing a peer's byte.
+            if t.fixes && pos + 1 == symbols && done & bit != 0 && lane.left == 0 {
+                continue;
             }
             let waiting = lane.out.is_some() && done & bit != 0;
             if lane.need && !waiting && taken < ROUND_BYTES {

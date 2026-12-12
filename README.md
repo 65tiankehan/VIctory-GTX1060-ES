@@ -1,19 +1,22 @@
 <div align="center">
 
-# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO**
-### Resucitando una **GTX 1060 6 GB de 2016 (10 años de antigüedad)**, GTX 1660 / RTX 2060 y **16 GB de RAM**
+# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.0 PascalVODKA + AURA**
+### Resucitando una **GTX 1060 6 GB de 2016 (10 años de antigüedad)**, GTX 1660 / RTX 2060 y **16–20 GB de RAM**
 
 [![Licencia: GPL-3.0](https://img.shields.io/badge/Licencia-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![Modo: ULTRA POTATO](https://img.shields.io/badge/Modo-ULTRA%20POTATO%20%F0%9F%A5%94-yellow.svg)](#-inicio-rápido-en-3-pasos)
+[![v2.0: PascalVODKA + AURA](https://img.shields.io/badge/v2.0-PascalVODKA%20v0.7.5%20%2B%20AURA%20%F0%9F%94%A5-brightgreen.svg)](pascalvodka-aura/README.md)
+[![Modo: ULTRA POTATO](https://img.shields.io/badge/Legacy-VIctory%20Ola%2015d%20Smooth%20Gold%20%F0%9F%A5%94-yellow.svg)](#-inicio-rápido-en-3-pasos)
 [![Rust](https://img.shields.io/badge/Rust-AVX2%20Nativo-orange.svg)](#-inicio-rápido-en-3-pasos)
-[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20(2016)%20%7C%2016GB%20RAM-brightgreen.svg)](#benchmarks-reales-verificados)
-[![Idioma](https://img.shields.io/badge/Idioma-Espa%C3%B1ol-red.svg)](#-inicio-rápido-en-3-pasos)
+[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20%7C%2021--28%20FPS%20Base%20%7C%2060%20FPS%20MVFG%203x-brightgreen.svg)](#benchmarks-reales-verificados)
 
-> **Una GPU de hace 10 años —sin Mesh Shaders, sin Ray Tracing, sin DLSS y con apenas 6 GB de VRAM— contra el juego más exigente de la generación.**
+> **🔥 NOVEDAD 12 DE DICIEMBRE 2026 — `v2.0 PascalVODKA v0.7.5 + AURA Edition` ([ver carpeta `pascalvodka-aura/`](pascalvodka-aura/README.md)):**
+> Nuevo motor híbrido para **GTX 1060 6 GB (Pascal)** basado en **PascalVODKA v0.7.5** (`VODKA v0.6.3` + 40 fixes de `larp` del 8–12 dic + `meshemu` con *corner vertex draws* y *mesh batching* de 64 draws + `with_miss_form=5` sin autos/ventanas negras de noche + `FSR 2.4.0` + `MVFG 3x`) + **parches portados de [AURA (`nogueiraaaabb/aura` v1.0.3)](https://github.com/nogueiraaaabb/aura)** (`pace.rs` con grilla exacta *Even Pacing*, `LARP_DYN_LOD` dinámico con piso `0.50`, `LARP_PIPELINE_WAIT_MS=12` y `Fix-NVIDIA-ShaderHeap-ADMIN.cmd`).
+> **Resultado medido en vivo en GTX 1060 6 GB + i5-8400:** **`21.7 – 28.0 FPS` base reales** (`40–46 ms/frame` con hasta **`3,651 draws/frame`**), **`60 FPS` en pantalla con MVFG 3x**, **`7.6 GB` de RAM** (menos de la mitad que `VIctory`), **`0` crashes** y **`0` TDR (`nvlddmkm`)**.
 >
-> Todos dieron por jubilada a la veterana **NVIDIA GTX 1060 6 GB (Pascal, 2016)** junto a las PCs humildes de **16 GB de RAM**. **VIctory-GTX1060-ES (Modo Ultra Potato)** exprime al límite el hardware antiguo con 5 olas de optimizaciones en Rust + AVX2 nativo + recorte quirúrgico de shaders pesados para multiplicar por **4×** el rendimiento base, mantener la VRAM en **3.9–4.3 GB**, y lograr gameplay 3D real, limpio y con **0 crashes**.
+> **Una GPU de hace 10 años —sin Mesh Shaders, sin Ray Tracing, sin DLSS y con apenas 6 GB de VRAM— contra el juego más exigente de la generación.**
+> Este repositorio conserva la rama completa de **VIctory-GTX1060-ES (Ola 15d Smooth Gold)** en la raíz y suma la nueva edición **`pascalvodka-aura/`** lista para 1-clic.
 
-> 🇬🇧 **English TL;DR — ULTRA POTATO Edition for aging 2016 Pascal GPUs:** Open-source **GPL-3.0** community fork of `VIctory` / `GabeGTA6` built to keep **10-year-old GTX 1060 6 GB** (no HW Mesh Shaders, no RT, no DLSS), **GTX 1660 / RTX 2060**, and **16 GB RAM** rigs alive. Combines 5 waves of low-VRAM/low-RAM Rust optimizations (`VIctory-LITE`, `ScarlettPort`, `VIctory-Neo`, `VIctory-Hydra`, `Victory-4080Super`) + surgical **Ultra Potato** pass trimming (no shadow-caster geometry, no 3D volumetrics/SSR, no 149-barrier `CS_ProjDecalReduceClassification`) to take a 2016 **GTX 1060 6 GB** from `1.8–2.2 FPS (313–500 ms GPU)` up to **`6–10 FPS (84.9–99 ms GPU)`**, **3.9–4.5 / 5.0 GiB VRAM**, worst hitch **`6,028 ms → 61.7 ms`**, **0 crashes**. Bring your own Xbox Series dump.
+> 🇬🇧 **English TL;DR — v2.0 PascalVODKA + AURA & Legacy ULTRA POTATO Edition for 2016 Pascal GPUs:** Open-source **GPL-3.0** project for **NVIDIA GTX 1060 6 GB** (no HW Mesh Shaders, no RT, no DLSS) and **16–20 GB RAM** PCs. Now includes **[`pascalvodka-aura/`](pascalvodka-aura/README.md)** combining `PascalVODKA v0.7.5` (`VODKA v0.6.3` + `larp` Dec 8–12 fixes + `meshemu` corner vertex draws + `with_miss_form=5` + `FSR 2.4.0` + `MVFG 3x`) with ported **[AURA v1.0.3](https://github.com/nogueiraaaabb/aura)** patches (`pace.rs` exact-grid even pacing, `LARP_DYN_LOD` with `0.50` floor, `LARP_PIPELINE_WAIT_MS=12`, NVIDIA 1024 MiB shader heap helper) — measured live on a **GTX 1060 6 GB + i5-8400** at **`21.7–28.0` real base FPS (`40–46 ms/frame` at `3,000–3,651 draws/frame`), `60 FPS` displayed with MVFG 3x, `7.6 GB` RAM WS, `0` crashes**. Also retains the full **Wave 15d Smooth Gold** legacy `VIctory` codebase at root. Bring your own Xbox Series dump.
 
 </div>
 
@@ -49,18 +52,17 @@ Todas las capturas fueron tomadas **en tiempo real** en una **NVIDIA GeForce GTX
 
 Medidos en hardware real (**GTX 1060 6 GB GDDR5, Driver 560.94 + Intel Core i5-8400 + NVMe SSD + Windows 11**, perfil Series S `1280×720`):
 
-| Métrica | `GabeGTA6` Stock (GTX 1060) | **VIctory-GTX1060-ES (Olas 1–5)** | Mejora real |
-| :--- | :---: | :---: | :---: |
-| **FPS en gameplay interactivo (prisión)** | 1.8 – 2.2 FPS | **6.0 – 8.4 FPS (picos 10 FPS)** | **~4× más rápido** |
-| **Tiempo de GPU en escena 3D** | 313 – 500 ms | **84.9 – 109.1 ms** | **-73% tiempo de GPU** |
-| **Draw calls / frame (prisión)** | 5,500 – 8,057 draws | **1,406 – 3,010 draws** | **-60% a -78% draws** |
-| **Peor congelamiento (`MakeResident`)** | 6,028.2 ms (6 seg) | **61.7 ms** | **97× menos stutter** |
-| **Uso de VRAM local (6 GB físicos)** | 4.6 – 4.9 / 5.0 GiB | **3.9 – 4.5 / 5.0 GiB** | **Margen seguro libre** |
-| **Uso de RAM del sistema** | 19.3 – 28.0 GiB | **17.3 – 18.4 GiB** *(16 GB + pagefile OK)* | **Sin OOM crashes** |
-| **Corrupción visual / manchas verdes** | Caras negras / artefactos | **Imagen 3D limpia** | **Resuelto** |
-| **Crashes en sesiones de prueba (480s+)** | Frecuentes (TDR / OOM) | **0 crashes** | **Estable** |
+| Métrica | `GabeGTA6` Stock | **VIctory Olas 1–5 (Nativo)** | **VIctory Ola 15d Smooth Gold (FG 3×)** | **🔥 v2.0 PascalVODKA v0.7.5 + AURA (MVFG 3×)** |
+| :--- | :---: | :---: | :---: | :---: |
+| **FPS en pantalla (mundo 3D)** | 1.8 – 2.2 FPS | 6.0 – 8.4 FPS | 23.6 – 24.5 FPS | **~60 FPS** *(MVFG 3×, `dlssfg_ms = 0.6 ms`)* |
+| **FPS base reales (sin FG)** | 1.8 – 2.2 FPS | 6.0 – 8.4 FPS | 6.5 – 7.1 FPS | **21.7 – 28.0 FPS** *(22.9 FPS @ 3,651 draws)* |
+| **Frametime base (ms/frame)** | 450 – 550 ms | 119 – 166 ms | 141 – 157 ms | **36.3 – 46.0 ms** *(CPU prep: `6.5–8.8 ms`)* |
+| **Draw calls / frame (3D)** | 5,500 – 8,057 | 1,406 – 3,010 | ~2,400 – 3,031 | **1,410 – 3,651 draws** *(0 corner drops)* |
+| **Uso de RAM (`WorkingSet`)** | 19.3 – 28.0 GiB | 17.3 – 18.4 GiB | ~12 – 18 GiB | **7.4 – 7.8 GB** *(Private `13.8 GB`)* |
+| **Iluminación nocturna / interior** | Caras negras | Limpia | Piso anti-negro | **`with_miss_form=5` + `ambient-live` (0 fallos)** |
+| **Estabilidad (sesiones 420–453 s)** | TDR / OOM | 0 crashes | 0 crashes / 0 TDR | **0 crashes / 0 TDR (`nvlddmkm = 0`)** |
 
-> **Honestidad técnica total:** Esto es un proyecto open-source experimental de ingeniería inversa sobre una GPU de **2016**. No promete 60 FPS mágicos en una GTX 1060; promete **arrancar, entrar al mundo 3D con imagen limpia, mantener VRAM/RAM bajo control en 6 GB VRAM / 16 GB RAM y multiplicar por 4× el rendimiento base** con datos medibles en pantalla. En **GTX 1660 Super / RTX 2060 / 3060** los mismos cambios escalan todavía mucho más alto.
+> **Honestidad técnica total:** Incluso en `v2.0 PascalVODKA + AURA`, la **GTX 1060 6 GB (2016)** corre en **~22–28 FPS base reales** (subidos a **60 FPS fluidos con MVFG 3×** a `1280×720` con FSR 0.67 y `LARP_DYN_LOD`). La primera carga desde HDD SATA sigue tardando unos minutos y el caché de shaders se compila una sola vez; después arranca estable con **0 crashes**, **7.6 GB de RAM** y controles nativos de teclado+mouse PC. En **GTX 1660 / RTX 2060 / 3060** el mismo stack escala todavía más alto.
 
 ---
 
@@ -113,9 +115,9 @@ En PCs con **16 GB de RAM**, Windows necesita archivo de paginación en SSD para
 
 ---
 
-## 🛠️ Qué trae adentro este build (Ingeniería de Olas 1 a 5)
+## 🛠️ Qué trae adentro este build (Ingeniería de Olas 1 a 8)
 
-El detalle técnico completo archivo por archivo está en [docs/OPTIMIZACIONES.md](docs/OPTIMIZACIONES.md). Resumen de las 5 olas integradas:
+El detalle técnico completo archivo por archivo está en [docs/OPTIMIZACIONES.md](docs/OPTIMIZACIONES.md). Resumen de las 8 olas integradas:
 
 1. **Ola 1 — Supervivencia en 6 GB VRAM (`VIctory-LITE v4` + Pascal):**
    - Fix de rotación BC7 (`bcpack.rs`), cap inteligente de texturas (`512px` albedo / `256px` auxiliares), bloques de pool de `16 MiB` para evitar fragmentación de VRAM, barrido de render targets muertos (`VICTORY_TARGET_SWEEP=1`), skip de `CopyForBVHUpdate` sin BVH builder y nitidez CAS en compositor (`compose.rs`).
@@ -127,6 +129,18 @@ El detalle técnico completo archivo por archivo está en [docs/OPTIMIZACIONES.m
    - Detector `commit_tight()` (>85% commit de Windows): recorta el pool de host-lists inactivas de `512 → 32` (~350 MB menos de commit), olvida al instante texturas colocadas cuya memoria se liberó (`PLACED_TEXTURES` + `XMemFreeDefault` 32-bit) y `VICTORY_FREED_COPIES=drop`. Peor `MakeResident` bajado a **`61.7 ms`**.
 5. **Ola 5 — Desbloqueo de CPU 6 núcleos + Recorte quirúrgico de GPU (`VIctory-Neo` + `Hydra` + RAGE 9):**
    - `K32QueryWorkingSetEx` de 1 sola página en `watch.rs` (**6× menos tiempo de CPU** en write-faults vs `VirtualQuery`), **32 colas por hilo** para objetos retirados en `host.rs`, espera sin bloqueo global para descriptor slots (`VICTORY_DYNAMIC_WAIT=1`), movimiento de ventanas de geometría desde PCIe hacia la VRAM libre (`VICTORY_CARD_WINDOWS_MB=1024`) y skips quirúrgicos seguros (casters de sombras, volumétricos 3D, SSR, bloom y `CS_ProjDecalReduceClassification` de 149 barreras) sin romper nunca `CS_GenerateShadowMasks`, `ScreenProbes` ni `Alpha`.
+6. **Ola 6 — Barreras D3D12 acotadas, Zero-Alloc Draw & `-97%` esperas `MakeResident` (`Hydra @ a7bfab0` + `victory-tapin @ 1dbb8f8` + `VIctory-NVIDIA`):**
+   - **`VICTORY_WAIT_RESIDENT=textures`** (`host.rs`): deja las esperas síncronas `MakeResident` solo en bloques de texturas (protección anti-TDR intacta) y las saca de buffers temporales/upload/UAV (**~97% menos esperas de CPU** en los hilos de traducción).
+   - **Barreras Enhanced + `PipelineSync` acotado + deduplicación UAV** (`list.rs`, `list/thin.rs`, `host/rec.rs`): parsea `D3D12_BARRIER_GROUP` y `D3D12XBOX_SYNC_FLAGS` para eliminar stalls globales innecesarios, deduplica barreras UAV consecutivas y recicla command lists del pool de forma perezosa (sin pares redundantes `Close`+`Reset`).
+   - **Fast-paths zero-alloc por draw** (`draw.rs`): `AddressHash` en `root_srv_slots`/`root_uav_slots` sin `Arc::clone` en aciertos, `Few<u32, 16>` en stack en lugar de `Vec` en `tables()`, `ReadyReader` compacto de 24 B en caché L1 y caché TLS `'static` en `host_signature()` (cero locks ni COM `AddRef/Release` por `ExecuteIndirect`).
+   - **DirectStorage con prioridad baja (`VICTORY_DS_PRIORITY=-1`, `VICTORY_DS_WORKERS=4`)**, reducción paralela 64-hilos en `ambient.rs` (`constant:0.28` para pasillos claros) y **`VICTORY_SKIP_RT_TRACE=1`** para saltar ray-binning BVH inútil en Pascal sin tocar `ScreenProbes_TemporalResolve`.
+7. **Ola 7 — Protección 6 GB VRAM y Estabilidad Visual (`Marvisak` + `VIctory-LITE`):**
+   - `VICTORY_RESIDENCY_PRIORITY=1` (fija RTs/depth/UAVs con prioridad `HIGH`), guarda dura sobre presupuesto VRAM, `VICTORY_EVICT_FLOOR=8`, reintento OOM exponencial (`VICTORY_TEXTURE_OOM_RETRY=1`), 3 fixes de decodificación BC7/rANS (`VICTORY_BCPACK_FIXES=1`) y `VICTORY_XMEM_USED=title`.
+8. **Ola 8 — Cero Freezes NVIDIA, Best-Fit VRAM, WDDM Shared Guard y Per-Pipeline Wakeup (`foxhound` + `VIctory-LITE v5.2` + `VIctory-Neo` + `VIctory-SandBar`):**
+   - **Per-pipeline `Completion` condvar** (`pipeline/make.rs`, `foxhound`): elimina el *thundering herd* en CPUs de 6 núcleos.
+   - **Sin freezes de 1–38 s en NVIDIA** (`host.rs`, `VIctory-Neo`): `VICTORY_D3D12_BACKGROUND=0` por defecto en NVIDIA (`NvMemMapStoragex.dll`), más barreras UAV en ambos gemelos depth-stencil (`twin_resource` + `twin_plane_resource`) corrigiendo parches oscuros en paredes.
+   - **Guardia WDDM Shared (80%/88%) + `emergency_reclaim()` + Prelude no pegajoso** (`residency.rs`, `host.rs`, `prelude_pool.rs`, `VIctory-LITE v5.2`) y asignador **best-fit VRAM** (`VICTORY_POOL_TIGHTEST=1`, `VIctory-SandBar`).
+   - **1,082 hashes RT/BVH verificados** (+48 de `VIctory-LITE v5`), `VICTORY_ENHANCED_BARRIERS=0` unificado para evitar crashes `CrossQueueBarrier` en Pascal y nuevo **Launcher Pro Interactivo** (`Launcher-VIctory-GTX1060.cmd`).
 
 ---
 

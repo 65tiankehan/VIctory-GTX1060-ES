@@ -1,0 +1,178 @@
+﻿diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 30bbc1f..54bb370 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -15088,6 +15088,7 @@ impl Host {
+             {
+                 let _zone = larp_tracy::zone!("swap chain Present");
+                 let called = std::time::Instant::now();
++                crate::pace::before_present();
+                 if xefg {
+                     crate::xefg::before_present();
+                 }
+diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
+index 99924b2..c54c409 100644
+--- a/crates/larp-gpu/src/lib.rs
++++ b/crates/larp-gpu/src/lib.rs
+@@ -63,6 +63,7 @@ pub mod ffx;
+ pub mod fsr;
+ pub mod xess;
+ pub mod xefg;
++mod pace;
+ mod fsrfg;
+ pub mod capture;
+ pub mod console;
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index ad4deec..003af3d 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -1003,10 +1003,133 @@ pub unsafe fn updating(manager: usize) {
+ /// # Safety
+ /// `manager` must be the title's settings manager, at the entry of its
+ /// update's condition.
++/// Dynamic object detail distance (`LARP_DYN_LOD=low,high,min,max`, e.g.
++/// `18,23,0.50,0.85`), ported from AURA (`nogueiraaaabb/aura` v1.0.3):
++/// tracks median frame time over a 2 s window and gently lowers draw scale
++/// (never below `FLOOR = 0.50` so characters never fall to Playmobil LOD)
++/// when real FPS dips below `low`, raising it back toward `max` above `high`.
++mod dyn_lod {
++    use std::sync::{Mutex, OnceLock};
++    use std::time::{Duration, Instant};
++
++    const WINDOW: Duration = Duration::from_secs(2);
++    const GAP: Duration = Duration::from_millis(400);
++    const FLOOR: f64 = 0.50;
++
++    #[derive(Clone, Copy)]
++    struct Config {
++        low: f32,
++        high: f32,
++        min: f64,
++        max: f64,
++    }
++
++    struct Gov {
++        scale: f64,
++        last: Option<Instant>,
++        start: Option<Instant>,
++        frames: u32,
++        changes: u32,
++        times: Vec<f32>,
++    }
++
++    static GOV: Mutex<Option<Gov>> = Mutex::new(None);
++
++    fn config() -> Option<Config> {
++        static CONFIG: OnceLock<Option<Config>> = OnceLock::new();
++        *CONFIG.get_or_init(|| {
++            let text = std::env::var("LARP_DYN_LOD").ok()?;
++            let v: Vec<f64> = text.split(',').filter_map(|x| x.trim().parse().ok()).collect();
++            let c = match v.as_slice() {
++                [low, high, min, max] => Config {
++                    low: *low as f32,
++                    high: *high as f32,
++                    min: min.max(FLOOR),
++                    max: max.max(FLOOR).min(1.5),
++                },
++                _ => {
++                    tracing::warn!(value = %text, "LARP_DYN_LOD: expected low,high,min,max (e.g. 18,23,0.50,0.85); off");
++                    return None;
++                }
++            };
++            if !(c.low > 1.0 && c.high > c.low && c.min >= FLOOR && c.max >= c.min) {
++                tracing::warn!(value = %text, "LARP_DYN_LOD: out of range; off");
++                return None;
++            }
++            tracing::info!(
++                low = c.low, high = c.high, min = c.min, max = c.max,
++                "dynamic object detail distance (AURA): on"
++            );
++            Some(c)
++        })
++    }
++
++    /// Returns `Some(new_scale)` only when the governor wants to update draw scale.
++    pub(super) fn tick(initial_scale: Option<f64>) -> Option<f64> {
++        let c = config()?;
++        let now = Instant::now();
++        let mut slot = GOV.lock().unwrap_or_else(|e| e.into_inner());
++        let g = slot.get_or_insert_with(|| {
++            let start_scale = initial_scale.unwrap_or(c.max).clamp(c.min, c.max);
++            Gov { scale: start_scale, last: None, start: None, frames: 0, changes: 0, times: Vec::new() }
++        });
++        let since = g.last.map(|last| now.duration_since(last));
++        let gap = since.is_none_or(|d| d > GAP);
++        g.last = Some(now);
++        if gap {
++            g.start = Some(now);
++            g.frames = 0;
++            g.times.clear();
++            return None;
++        }
++        g.frames += 1;
++        if let Some(d) = since {
++            g.times.push(d.as_secs_f32() * 1000.0);
++        }
++        let start = *g.start.get_or_insert(now);
++        let elapsed = now.duration_since(start);
++        if elapsed < WINDOW {
++            return None;
++        }
++        let mean_fps = g.frames as f32 / elapsed.as_secs_f32();
++        g.times.sort_by(f32::total_cmp);
++        let median_ms = g.times.get(g.times.len() / 2).copied().unwrap_or(0.0);
++        let fps = if median_ms > 0.0 { 1000.0 / median_ms } else { mean_fps };
++        g.times.clear();
++        g.start = Some(now);
++        g.frames = 0;
++        let was = g.scale;
++        let next = if fps < c.low {
++            let step = if fps < c.low - 3.0 { 0.87 } else { 0.93 };
++            (was * step).max(c.min)
++        } else if fps > c.high {
++            (was * 1.08).min(c.max)
++        } else {
++            was
++        };
++        if (next - was).abs() > 0.015 {
++            g.scale = next;
++            g.changes += 1;
++            if g.changes <= 30 || g.changes % 25 == 0 {
++                tracing::info!(
++                    fps = format_args!("{fps:.1}"),
++                    from = format_args!("{was:.3}"),
++                    to = format_args!("{next:.3}"),
++                    changes = g.changes,
++                    "dynamic object detail distance (AURA)"
++                );
++            }
++            return Some(next);
++        }
++        None
++    }
++}
++
+ pub unsafe fn asking(manager: usize) {
+     #[cfg(feature = "diagnostics")]
+     count::asked();
+-    if !QUEUED.load(Ordering::Acquire) {
++    let dyn_scale = dyn_lod::tick(None);
++    if !QUEUED.load(Ordering::Acquire) && dyn_scale.is_none() {
+         return;
+     }
+     #[cfg(feature = "diagnostics")]
+@@ -1063,9 +1186,13 @@ pub unsafe fn asking(manager: usize) {
+         }
+     }
+     if recalc_draw_scale {
+-        let scale = draw_scale_value(&s.opts);
++        let scale = dyn_scale.or_else(|| draw_scale_value(&s.opts));
+         // SAFETY: our copy, BLOCK_SIZE bytes.
+         unsafe { apply_draw_scale(block, &s.opts, scale) };
++    } else if let Some(scale) = dyn_scale {
++        // SAFETY: our copy, BLOCK_SIZE bytes.
++        unsafe { apply_draw_scale(block, &s.opts, Some(scale)) };
++        given.push(format!("dyn_lod={scale:.2}"));
+     }
+     QUEUED.store(false, Ordering::Release);
+     drop(guard);

@@ -37,6 +37,7 @@ pub(crate) struct Pending {
     /// Taken by a worker from [`Queue::slow`].
     was_slow: AtomicBool,
     made: OnceLock<Option<HostPipeline>>,
+    completion: Completion,
     /// What identifies it across runs (shader containers and state), and
     /// whether a draw or dispatch has requested it yet.
     key: String,
@@ -61,6 +62,9 @@ fn named(shaders: &[Arc<Shader>], name: &[u8]) -> bool {
 /// cputroll/cgbj-reupload) they are not made, so they do not hold up the
 /// pipelines the frame needs while a cold cache compiles (a small CPU).
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
+    if super::skipped_shader_in(shaders).is_some() {
+        return Some("skipped by VICTORY_SKIP_PIPELINES");
+    }
     static SKIP: OnceLock<(bool, bool)> = OnceLock::new();
     let (resolve, activate) = *SKIP.get_or_init(|| {
         let builder = std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1");
@@ -88,8 +92,30 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
         }
         return Some("copies vertices for BVH update without BVH builder, left out");
     }
-    if super::skipped_shader_in(shaders).is_some() {
-        return Some("skipped by VICTORY_SKIP_PIPELINES");
+    // Skip BVH-only ScreenProbes ray-binning & IrradianceCache ray shaders when
+    // BVH builder is off and VICTORY_SKIP_RT_TRACE=1 (ported from VIctory-Hydra a7bfab0).
+    // Never touches ScreenProbes_TemporalResolve, ResolveGBuffer, or Voxels/Fallback forms.
+    static SKIP_RT_TRACE: OnceLock<bool> = OnceLock::new();
+    let skip_rt_trace = *SKIP_RT_TRACE.get_or_init(|| {
+        let builder = std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1");
+        !builder && std::env::var_os("VICTORY_SKIP_RT_TRACE").is_some_and(|v| v == "1")
+    });
+    if skip_rt_trace
+        && shaders.iter().any(|s| {
+            let has = |name: &[u8]| s.container.windows(name.len()).any(|w| w == name);
+            (has(b"CS_ScreenProbes_TraceRays") && has(b"_BVH"))
+                || (has(b"CS_RaytraceVBuffer") && !has(b"Voxels") && !has(b"Fallback"))
+                || has(b"CS_ScreenProbes_EvaluateRayRequests_RayBinning")
+                || has(b"CS_ScreenProbes_GenerateRayBins")
+                || has(b"CS_ScreenProbes_GenerateShaderBins")
+                || has(b"CS_IrradianceCache_Shade_")
+                || has(b"CS_IrradianceCache_ShadeSecondary_")
+                || has(b"CS_IrradianceCache_ShadeVerify_")
+                || has(b"CS_IrradianceCache_GenerateShaderBins")
+                || has(b"CS_IrradianceCache_ShadowTrace")
+        })
+    {
+        return Some("BVH-only ray trace / ray-binning skipped by VICTORY_SKIP_RT_TRACE=1");
     }
     static SKIP_NAMES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let skip_names = SKIP_NAMES.get_or_init(|| {
@@ -135,6 +161,7 @@ impl Pending {
             queue_state: AtomicU8::new(NOT_QUEUED),
             was_slow: AtomicBool::new(false),
             made: OnceLock::new(),
+            completion: Completion::default(),
             key: key.finalize().to_hex()[..32].to_owned(),
             used: AtomicBool::new(false),
         }
@@ -164,11 +191,10 @@ impl Pending {
                 super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
                 made
             };
-            let _ = self.made.set(made);
+            if self.made.set(made).is_ok() {
+                self.completion.notify();
+            }
         }
-        let (lock, done) = &DONE;
-        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        done.notify_all();
     }
 }
 
@@ -385,11 +411,7 @@ fn lost(slot: usize) {
         queue.slow_now = queue.slow_now.saturating_sub(1);
         AVAILABLE.notify_all();
     }
-    {
-        let (lock, done) = &DONE;
-        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        done.notify_all();
-    }
+    p.completion.notify();
     if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
         drained();
     }
@@ -427,8 +449,39 @@ pub(crate) fn hashes(p: &Pending) -> String {
     hashes.join("+")
 }
 
-/// Signalled whenever a worker has made a pipeline.
-static DONE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
+/// Only wakes waiters for the pipeline that published a result
+/// (ported from readmet3xt-lab/foxhound effe3e38 — eliminates thundering herd
+/// across the title's recording threads when workers compile unrelated pipelines).
+/// The result itself (a PSO or a refusal) still lives in `made`.
+#[derive(Default)]
+struct Completion {
+    lock: Mutex<()>,
+    done: Condvar,
+    #[cfg(test)]
+    notifications: AtomicU64,
+}
+
+impl Completion {
+    /// Called after publication. Serializes with the predicate check
+    /// immediately before a waiter releases this lock and sleeps.
+    fn notify(&self) {
+        let _held = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(test)]
+        self.notifications.fetch_add(1, Ordering::Relaxed);
+        self.done.notify_all();
+    }
+
+    fn wait(&self, started: Instant, budget: Duration, mut made: impl FnMut() -> bool) {
+        let mut held = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        while !made() {
+            let rest = budget.saturating_sub(started.elapsed());
+            if rest.is_zero() {
+                break;
+            }
+            held = self.done.wait_timeout(held, rest).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+}
 
 /// Waiting allowed per title frame, over all threads.
 fn wait_budget() -> Duration {
@@ -577,16 +630,7 @@ fn wait(p: &Pending, frame: u64) {
     }
     let waiting = crate::timeline::span("pipeline: first use waits for a host pipeline");
     let started = Instant::now();
-    let (lock, done) = &DONE;
-    let mut held = lock.lock().unwrap_or_else(|e| e.into_inner());
-    while p.made.get().is_none() {
-        let rest = left.saturating_sub(started.elapsed());
-        if rest.is_zero() {
-            break;
-        }
-        held = done.wait_timeout(held, rest).unwrap_or_else(|e| e.into_inner()).0;
-    }
-    drop(held);
+    p.completion.wait(started, left, || p.made.get().is_some());
     let waited = started.elapsed().min(left);
     waiting.end();
     if screen && waited > Duration::from_millis(500) {
@@ -851,6 +895,53 @@ fn drained() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completing_another_pipeline_does_not_notify_this_waiter() {
+        let wanted = Pending::new(Vec::new(), None);
+        let other = Pending::new(Vec::new(), None);
+        let (entered, waiting) = std::sync::mpsc::channel();
+        let (finished, results) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            let wanted = &wanted;
+            s.spawn(move || {
+                let mut entered = Some(entered);
+                wanted.completion.wait(Instant::now(), Duration::from_secs(5), || {
+                    if let Some(entered) = entered.take() {
+                        entered.send(()).unwrap();
+                    }
+                    wanted.made.get().is_some()
+                });
+                finished.send(wanted.made.get().is_some()).unwrap();
+            });
+            waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+            drop(wanted.completion.lock.lock().unwrap());
+            other.make();
+            other.make();
+            assert_eq!(other.completion.notifications.load(Ordering::Relaxed), 1);
+            assert_eq!(wanted.completion.notifications.load(Ordering::Relaxed), 0);
+            wanted.make();
+            assert!(results.recv_timeout(Duration::from_secs(2)).unwrap());
+            assert_eq!(wanted.completion.notifications.load(Ordering::Relaxed), 1);
+        });
+    }
+
+    #[test]
+    fn pipeline_completion_observes_preexisting_result_and_keeps_timeout() {
+        let p = Pending::new(Vec::new(), None);
+        let began = Instant::now();
+        let budget = Duration::from_millis(10);
+        p.completion.wait(began, budget, || p.made.get().is_some());
+        assert!(p.made.get().is_none() && began.elapsed() >= budget);
+        p.make();
+        let mut calls = 0;
+        p.completion.wait(Instant::now(), budget, || {
+            calls += 1;
+            p.made.get().is_some()
+        });
+        assert_eq!(calls, 1);
+        assert!(matches!(p.made.get(), Some(None)));
+    }
 
     #[test]
     fn worker_count_follows_the_processors_and_the_switch() {

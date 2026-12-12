@@ -25,7 +25,7 @@ use windows_sys::Win32::System::Memory::{
     VirtualQueryEx,
 };
 use windows_sys::Win32::System::ProcessStatus::{
-    K32GetPerformanceInfo, K32GetProcessMemoryInfo, PERFORMANCE_INFORMATION,
+    K32GetMappedFileNameW, K32GetPerformanceInfo, K32GetProcessMemoryInfo, PERFORMANCE_INFORMATION,
     PROCESS_MEMORY_COUNTERS,
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -50,6 +50,22 @@ pub(crate) fn on_wine() -> bool {
 
 /// Standard memory the title has handed to the system.
 static TRANSFERRED: AtomicUsize = AtomicUsize::new(0);
+
+/// Title's own physical pages and committed virtual memory (`VICTORY_XMEM_USED=title`;
+/// ported from victory-tapin r21) so the game's streaming budget sees its own use
+/// rather than host layer overhead.
+static TITLE_PAGES: AtomicUsize = AtomicUsize::new(0);
+static TITLE_COMMITTED: AtomicUsize = AtomicUsize::new(0);
+
+fn used_is_title() -> bool {
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var("VICTORY_XMEM_USED").is_ok_and(|v| v.trim() == "title"));
+    *ON
+}
+
+fn title_own_use(pages: usize, committed: usize, process: usize) -> usize {
+    pages.saturating_mul(PAGE).saturating_add(committed).min(process)
+}
 
 // Console additions to the host's flags.
 /// 2 MiB pages; the host reads this bit as large pages, which need a
@@ -138,22 +154,38 @@ pub extern "system" fn XMemVirtualAlloc(
             kind |= MEM_WRITE_WATCH;
         }
     }
-    // SAFETY: the title's own arguments, cleaned of console bits; the
-    // parameter points at `requirements`, which outlives the call.
-    let at = unsafe {
-        VirtualAlloc2(
-            GetCurrentProcess(),
-            base,
-            size,
-            kind,
-            protect,
-            if constrained {
-                &mut parameter
-            } else {
-                std::ptr::null_mut()
-            },
-            constrained.into(),
-        )
+    // The title's 32-bit graphics heap (a placeholder reservation below
+    // 4 GiB): from the stretch kept for it at the start, if there is one
+    // ([`reserve_low_window`]).
+    let low_heap = constrained
+        && flags & ADDRESS_32BIT != 0
+        && kind & MEM_RESERVE_PLACEHOLDER != 0
+        && kind & MEM_COMMIT == 0;
+    let early = if low_heap {
+        take_low_window(size, requirements.Alignment)
+    } else {
+        std::ptr::null_mut()
+    };
+    let at = if !early.is_null() {
+        early
+    } else {
+        // SAFETY: the title's own arguments, cleaned of console bits; the
+        // parameter points at `requirements`, which outlives the call.
+        unsafe {
+            VirtualAlloc2(
+                GetCurrentProcess(),
+                base,
+                size,
+                kind,
+                protect,
+                if constrained {
+                    &mut parameter
+                } else {
+                    std::ptr::null_mut()
+                },
+                constrained.into(),
+            )
+        }
     };
     if at.is_null() {
         let error = std::io::Error::last_os_error();
@@ -168,6 +200,9 @@ pub extern "system" fn XMemVirtualAlloc(
                 "XMemVirtualAlloc refused"
             );
         }
+        if flags & ADDRESS_32BIT != 0 {
+            tracing::warn!(size, below_4_gib = %low_map(), "32-bit memory refused: what holds the address space below 4 GiB");
+        }
     }
     if base.is_null() {
         tracing::debug!(
@@ -181,6 +216,9 @@ pub extern "system" fn XMemVirtualAlloc(
     if !at.is_null() && !placeholder {
         victory_gpu::title_memory_allocated(at as usize, size);
     }
+    if !at.is_null() && kind & MEM_COMMIT != 0 {
+        TITLE_COMMITTED.fetch_add(size, Ordering::Relaxed);
+    }
     // Write-combined: memory the title's CPU writes and does not read.
     if !at.is_null() && asked & 0x400 != 0 {
         victory_gpu::title_memory_write_combined(at as usize, size);
@@ -193,6 +231,165 @@ pub extern "system" fn XMemVirtualAlloc(
     }
     note_protection(asked, kind, flags, at as usize, size);
     at
+}
+
+/// The stretch below 4 GiB kept from the start for the title's 32-bit
+/// graphics heap: base and bytes of a placeholder (none: not kept, or
+/// already handed out or let go). Ported from ReTerryDavis/ReVIctory PR #43.
+static LOW_WINDOW: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+
+/// `VICTORY_LOW_WINDOW_MB`: how much address space below 4 GiB to keep at
+/// the start for the title's 32-bit graphics heap (default 256; `0`: none).
+fn low_window_bytes() -> usize {
+    let mb = std::env::var("VICTORY_LOW_WINDOW_MB").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(256);
+    mb.min(2048) * MIB
+}
+
+/// Keeps a stretch of address space below 4 GiB for the title's 32-bit
+/// graphics heap so DLLs/drivers/overlays cannot fragment <4 GiB space before
+/// the title reserves its 185 MB placeholder heap.
+pub fn reserve_low_window() {
+    let bytes = low_window_bytes();
+    if bytes == 0 {
+        return;
+    }
+    let mut requirements = MEM_ADDRESS_REQUIREMENTS {
+        LowestStartingAddress: std::ptr::null_mut(),
+        HighestEndingAddress: u32::MAX as usize as *mut c_void,
+        Alignment: 0,
+    };
+    let mut parameter = MEM_EXTENDED_PARAMETER::default();
+    parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
+    parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
+    // SAFETY: a new placeholder at an address of the host's choice; `requirements` outlives the call.
+    let at = unsafe {
+        VirtualAlloc2(
+            GetCurrentProcess(),
+            std::ptr::null(),
+            bytes,
+            MEM_RESERVE | MEM_RESERVE_PLACEHOLDER,
+            PAGE_NOACCESS,
+            &mut parameter,
+            1,
+        )
+    };
+    if at.is_null() {
+        let error = std::io::Error::last_os_error();
+        tracing::warn!(
+            mb = bytes / MIB,
+            %error,
+            below_4_gib = %low_map(),
+            "no stretch below 4 GiB kept for the title's 32-bit graphics heap (VICTORY_LOW_WINDOW_MB)"
+        );
+        return;
+    }
+    tracing::info!(
+        at = format_args!("{:#x}", at as usize),
+        mb = bytes / MIB,
+        below_4_gib = %low_map(),
+        "a stretch below 4 GiB kept for the title's 32-bit graphics heap (VICTORY_LOW_WINDOW_MB)"
+    );
+    *LOW_WINDOW.lock().unwrap_or_else(|e| e.into_inner()) = Some((at as usize, bytes));
+}
+
+fn take_low_window(size: usize, align: usize) -> *mut c_void {
+    const K64: usize = 64 << 10;
+    let Some((at, bytes)) = LOW_WINDOW.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return std::ptr::null_mut();
+    };
+    let fits = size > 0 && size.is_multiple_of(K64) && size <= bytes && (align == 0 || at.is_multiple_of(align));
+    // SAFETY: our own placeholder, split at a 64 KiB boundary inside it, or released whole.
+    let given = unsafe {
+        if !fits {
+            VirtualFree(at as *mut c_void, 0, MEM_RELEASE);
+            false
+        } else if size == bytes {
+            true
+        } else if VirtualFree(at as *mut c_void, size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) != 0 {
+            VirtualFree((at + size) as *mut c_void, 0, MEM_RELEASE);
+            true
+        } else {
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(%error, "the kept stretch below 4 GiB could not be split: let go");
+            VirtualFree(at as *mut c_void, 0, MEM_RELEASE);
+            false
+        }
+    };
+    if given {
+        tracing::info!(
+            at = format_args!("{at:#x}"),
+            size,
+            "the title's 32-bit graphics heap placed in the stretch kept for it at the start"
+        );
+        at as *mut c_void
+    } else {
+        tracing::info!(size, kept = bytes, "the title's 32-bit graphics heap does not fit the stretch kept for it: let go, the host places it");
+        std::ptr::null_mut()
+    }
+}
+
+fn low_map() -> String {
+    const LIMIT: usize = 1 << 32;
+    const MEM_FREE: u32 = 0x1_0000;
+    const MEM_IMAGE: u32 = 0x100_0000;
+    const MEM_MAPPED: u32 = 0x4_0000;
+    const MEM_PRIVATE: u32 = 0x2_0000;
+    // SAFETY: the pseudo handle of this process.
+    let process = unsafe { GetCurrentProcess() };
+    let (mut free, mut biggest, mut biggest_at) = (0usize, 0usize, 0usize);
+    let mut held: BTreeMap<usize, (usize, u32)> = BTreeMap::new();
+    let mut here = 0usize;
+    while here < LIMIT {
+        // SAFETY: plain data filled in by the query.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: a valid out pointer of the right size.
+        if unsafe { VirtualQueryEx(process, here as *const c_void, &mut info, size_of_val(&info)) } == 0 {
+            break;
+        }
+        let start = info.BaseAddress as usize;
+        let len = info.RegionSize.min(LIMIT.saturating_sub(start));
+        if info.State == MEM_FREE {
+            free += len;
+            if len > biggest {
+                (biggest, biggest_at) = (len, start);
+            }
+        } else {
+            let entry = held.entry(info.AllocationBase as usize).or_insert((0, info.Type));
+            entry.0 += len;
+        }
+        match start.checked_add(info.RegionSize) {
+            Some(next) if next > here => here = next,
+            _ => break,
+        }
+    }
+    let mut big: Vec<(usize, usize, u32)> = held.into_iter().map(|(base, (len, kind))| (base, len, kind)).collect();
+    big.sort_by_key(|a| std::cmp::Reverse(a.1));
+    let used: usize = big.iter().map(|b| b.1).sum();
+    let mut line = format!(
+        "{} MB free in all, biggest free stretch {} MB at {biggest_at:#x}; {} MB in {} allocations, the biggest:",
+        free / MIB,
+        biggest / MIB,
+        used / MIB,
+        big.len()
+    );
+    for &(base, len, kind) in big.iter().take(10) {
+        let what = match kind {
+            MEM_IMAGE => "image",
+            MEM_MAPPED => "mapped",
+            _ => "private",
+        };
+        let mut name = [0u16; 260];
+        let n = if kind == MEM_PRIVATE {
+            0
+        } else {
+            // SAFETY: a buffer of the length given.
+            unsafe { K32GetMappedFileNameW(process, base as *const c_void, name.as_mut_ptr(), name.len() as u32) as usize }
+        };
+        let file = String::from_utf16_lossy(&name[..n.min(name.len())]);
+        let file = file.rsplit('\\').next().unwrap_or_default();
+        line += &format!(" {base:#x} {} MB {what}{}{file};", len.div_ceil(MIB), if file.is_empty() { "" } else { " " });
+    }
+    line
 }
 
 /// What the title asks its memory to be (the console's protection, with the
@@ -811,6 +1008,7 @@ pub extern "system" fn XMemAllocatePhysicalPages(
         // SAFETY: the title passes room for `n` page numbers.
         unsafe { pages.add(index).write(first + index * FRAMES) };
     }
+    TITLE_PAGES.fetch_add(n, Ordering::Relaxed);
     1
 }
 
@@ -830,6 +1028,9 @@ pub extern "system" fn XMemFreePhysicalPages(n: usize, pages: *const usize) -> B
     // Dropped without the lock: the last page of a section unmaps its window.
     let gone: Vec<Slice> = numbers.iter().filter_map(|number| table.pages.remove(number)).collect();
     drop(table);
+    let _ = TITLE_PAGES.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |cur| {
+        Some(cur.saturating_sub(gone.len()))
+    });
     // Let Windows immediately discard freed physical RAM pages without
     // pagefile writeback I/O during scene transitions (ported from VIctory-LITE).
     if !gone.is_empty() && !on_wine() {
@@ -2060,9 +2261,15 @@ pub extern "system" fn XMemGetWorkingSetStatistics(_which: u32, out: *mut Workin
     // SAFETY: our own process and a sized structure.
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
     let (gpu_optimal, standard) = victory_gpu::console::current().title_memory();
+    let process = counters.PagefileUsage;
+    let own = title_own_use(
+        TITLE_PAGES.load(Ordering::Relaxed),
+        TITLE_COMMITTED.load(Ordering::Relaxed),
+        process,
+    );
     let stats = WorkingSet {
         title_limit: gpu_optimal + standard - TRANSFERRED.load(Ordering::Relaxed),
-        title_used: counters.PagefileUsage,
+        title_used: if used_is_title() { own } else { process },
         gpu_optimal_limit: gpu_optimal,
         ..Default::default()
     };

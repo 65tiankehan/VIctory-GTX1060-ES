@@ -3163,9 +3163,15 @@ fn open_given(g: &Guards, start: usize, end: usize, given: Option<&[usize]>) -> 
                 Some(given) => given.to_vec(),
                 None => crate::inplace::pages_of(block * BLOCK).into_iter().map(|p| p / BLOCK).collect(),
             };
+            #[cfg(feature = "diagnostics")]
+            let mut opened = 0u64;
             for other in others {
                 if one {
                     // Before the first can be written.
+                    #[cfg(feature = "diagnostics")]
+                    if g.clean.contains(other) {
+                        opened += 1;
+                    }
                     g.clean.remove(other);
                     PUBLISHED.clear(other);
                     continue;
@@ -3175,9 +3181,15 @@ fn open_given(g: &Guards, start: usize, end: usize, given: Option<&[usize]>) -> 
                     blocks.push(other);
                 }
             }
+            #[cfg(feature = "diagnostics")]
+            if one {
+                ALIASES[1].fetch_add(opened, std::sync::atomic::Ordering::Relaxed);
+            }
         }
         #[cfg(feature = "diagnostics")]
-        ALIASES[1].fetch_add((blocks.len() - here) as u64, std::sync::atomic::Ordering::Relaxed);
+        if !one {
+            ALIASES[1].fetch_add((blocks.len() - here) as u64, std::sync::atomic::Ordering::Relaxed);
+        }
     }
     unguard(g, &blocks);
     here
@@ -3945,7 +3957,7 @@ fn page_protection(at: usize) -> Option<u32> {
     // SAFETY: every form of the answer is these bits.
     let flags = unsafe { info.VirtualAttributes.Flags };
     // Bit 0: the page is in memory; bits 4 to 14: its protection then.
-    (ok && flags & 1 != 0).then(|| ((flags >> 4) & 0x7ff) as u32)
+    (ok && flags & 1 != 0).then_some(((flags >> 4) & 0x7ff) as u32)
 }
 
 /// Whether `at` is committed read-write memory now.

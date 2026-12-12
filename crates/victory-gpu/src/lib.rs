@@ -23,7 +23,7 @@ mod lightprobe;
 mod texlate;
 #[cfg(windows)]
 mod texstore;
-#[cfg(all(windows, feature = "diagnostics"))]
+#[cfg(windows)]
 mod capture;
 #[cfg(windows)]
 mod compose;
@@ -47,6 +47,9 @@ pub mod frame;
 mod book;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod igpu_fg;
+mod listcpu;
 #[cfg(windows)]
 mod indirect;
 #[cfg(windows)]

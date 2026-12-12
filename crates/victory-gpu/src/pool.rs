@@ -170,6 +170,14 @@ impl Ripe {
 /// Pieces cut from blocks that were not ripe, for want of a ripe one.
 static UNRIPE: AtomicU64 = AtomicU64::new(0);
 
+/// `VICTORY_POOL_TIGHTEST=1`: pick the tightest free range of a block instead
+/// of the lowest that fits, preserving large contiguous ranges in 16 MiB VRAM
+/// blocks on 6 GB cards (ported from VIctory-SandBar 33132469 / VIctory-xmem).
+fn tightest() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_TIGHTEST").is_some_and(|v| v == "1"))
+}
+
 /// The free ranges of a block: start and length, never two that touch.
 struct Ranges(BTreeMap<u64, u64>);
 
@@ -178,12 +186,28 @@ impl Ranges {
         Ranges(BTreeMap::from([(0, size)]))
     }
 
-    /// The lowest place for `len` bytes at a multiple of `align`.
+    /// A place for `len` bytes at a multiple of `align`: tightest free range
+    /// when `VICTORY_POOL_TIGHTEST=1`, else lowest that fits.
     fn take(&mut self, len: u64, align: u64) -> Option<u64> {
-        let (start, size, at) = self.0.iter().find_map(|(&start, &size)| {
+        self.take_by(len, align, tightest())
+    }
+
+    fn take_by(&mut self, len: u64, align: u64, tight: bool) -> Option<u64> {
+        let mut best: Option<(u64, u64, u64, u64)> = None;
+        for (&start, &size) in &self.0 {
             let at = start.next_multiple_of(align);
-            (at + len <= start + size).then_some((start, size, at))
-        })?;
+            if at + len > start + size {
+                continue;
+            }
+            let left = start + size - at - len;
+            if best.is_none_or(|(least, ..)| left < least) {
+                best = Some((left, start, size, at));
+            }
+            if !tight || left == 0 {
+                break;
+            }
+        }
+        let (_, start, size, at) = best?;
         self.0.remove(&start);
         if at > start {
             self.0.insert(start, at - start);
@@ -236,6 +260,9 @@ struct Block<B> {
 struct Pool<B> {
     /// `None`: a block let go, its place to be used again.
     blocks: Vec<Option<Block<B>>>,
+    /// Bytes currently in reusable free ranges of retained blocks (excludes resting pieces;
+    /// ported from trustno1-coder/VIctory-NVIDIA 7fb66766 / a38716d9).
+    free_bytes: u64,
     /// Pieces given back, and when each may be used again.
     resting: VecDeque<(u64, Piece)>,
     /// The empty blocks it was last told to keep, and the most it keeps.
@@ -251,11 +278,11 @@ struct Pool<B> {
 
 impl<B: Clone> Pool<B> {
     const fn new(most: usize) -> Pool<B> {
-        Pool { blocks: Vec::new(), resting: VecDeque::new(), spare: 0, most, retry_growth_at: 0, dynamic_block: false }
+        Pool { blocks: Vec::new(), free_bytes: 0, resting: VecDeque::new(), spare: 0, most, retry_growth_at: 0, dynamic_block: false }
     }
 
     const fn new_dynamic(most: usize) -> Pool<B> {
-        Pool { blocks: Vec::new(), resting: VecDeque::new(), spare: 0, most, retry_growth_at: 0, dynamic_block: true }
+        Pool { blocks: Vec::new(), free_bytes: 0, resting: VecDeque::new(), spare: 0, most, retry_growth_at: 0, dynamic_block: true }
     }
 
     fn block_bytes(&self) -> u64 {
@@ -303,11 +330,16 @@ impl<B: Clone> Pool<B> {
             found = unripe.into_iter().find_map(|(_, i)| Some((i, self.blocks[i].as_mut()?.free.take(len, align)?)));
         }
         let (i, start) = match found {
-            Some(found) => found,
+            Some(found) => {
+                self.free_bytes = self.free_bytes.saturating_sub(len);
+                found
+            }
             None => {
                 let memory = self.grow(now, &mut make)?;
                 let i = self.add(memory, ripe.started);
-                (i, self.blocks[i].as_mut()?.free.take(len, align)?)
+                let start = self.blocks[i].as_mut()?.free.take(len, align)?;
+                self.free_bytes = self.free_bytes.saturating_sub(len);
+                (i, start)
             }
         };
         if ripe.ahead > 0 {
@@ -354,6 +386,7 @@ impl<B: Clone> Pool<B> {
             }
         };
         self.blocks[i] = Some(Block { memory, free: Ranges::new(block_size), used_to: 0, made, since: crate::host::now_ms() });
+        self.free_bytes += block_size;
         i
     }
 
@@ -378,6 +411,7 @@ impl<B: Clone> Pool<B> {
             self.resting.pop_front();
             if let Some(block) = self.blocks[piece.block].as_mut() {
                 block.free.give(piece.start, piece.len);
+                self.free_bytes += piece.len;
                 any |= block.free.whole(block_size);
             }
         }
@@ -391,6 +425,7 @@ impl<B: Clone> Pool<B> {
                     spare += 1;
                     if spare > most {
                         *block = None;
+                        self.free_bytes = self.free_bytes.saturating_sub(block_size);
                     }
                 }
             }
@@ -418,10 +453,23 @@ fn lock<T>(m: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
 /// Bytes of the pieces textures hold now.
 static HELD: AtomicU64 = AtomicU64::new(0);
 
-/// Bytes of the texture blocks no texture holds: the card's memory in use
-/// by us that new textures take first.
+/// Free bytes currently available for placement in existing texture blocks
+/// (excludes resting pieces; ported from trustno1-coder/VIctory-NVIDIA 7fb66766).
 pub(crate) fn texture_room() -> u64 {
-    (lock(&TEXTURES).blocks() as u64 * texture_block_bytes()).saturating_sub(HELD.load(Ordering::Relaxed))
+    lock(&TEXTURES).free_bytes
+}
+
+/// Widest contiguous free range currently available in any texture block
+/// (ported from trustno1-coder/VIctory-NVIDIA a38716d9, issue #1496).
+pub(crate) fn texture_widest_free() -> u64 {
+    lock(&TEXTURES)
+        .blocks
+        .iter()
+        .flatten()
+        .flat_map(|b| b.free.0.values())
+        .copied()
+        .max()
+        .unwrap_or(0)
 }
 
 /// Pool sizes in MiB (available in release too): `[tex_blocks_mib, tex_free_mib, staging_blocks_mib]`.

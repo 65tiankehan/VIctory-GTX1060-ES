@@ -540,12 +540,22 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     let mut c = Canvas::new(BASE_W, BASE_H, BG);
     c.border(0, 0, BASE_W, BASE_H, BORDER);
 
-    // 1. Large coloured FPS header.
-    let fps_str = format!("{:.0} FPS", s.fps.round());
-    c.text(14, 12, 4, fps_color(s.fps), &fps_str);
-    // Subtle FPS decimal & ms badge on the right of the header.
-    let badge = format!("{:.1} FPS", s.fps);
-    c.text(BASE_W - 14 - badge.len() as u32 * 12, 24, 2, MUTED, &badge);
+    // 1. Large coloured FPS header (shows displayed FG FPS + base FPS when Frame Gen is active).
+    let mult = crate::igpu_fg::active_multiplier();
+    let shown_fps = if mult >= 2 {
+        crate::igpu_fg::display_fps().unwrap_or(s.fps * f64::from(mult))
+    } else {
+        s.fps
+    };
+    let fps_str = format!("{:.0} FPS", shown_fps.round());
+    c.text(14, 12, 4, fps_color(shown_fps), &fps_str);
+    // Subtle FPS decimal & FG badge on the right of the header.
+    let badge = if mult >= 2 {
+        format!("FG {}X | B{:.1}", mult, s.fps)
+    } else {
+        format!("{:.1} FPS", s.fps)
+    };
+    c.text(BASE_W - 14 - badge.len() as u32 * 12, 24, 2, if mult >= 2 { GREEN } else { MUTED }, &badge);
 
     // 2. Resolution | draws | GPU ms.
     let row2 = format!("{}X{} | {} DRAWS | GPU {:.1}MS", s.width, s.height, s.draws, s.gpu_ms);
@@ -563,8 +573,15 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     c.rect(gx, gy, gw, gh, GRAPH_BG);
     c.border(gx, gy, gw, gh, BORDER);
 
-    // Scale graph ceiling dynamically (min 100 ms, up to 200 ms if spikes exist).
-    let peak = s.history_ms.iter().copied().fold(100.0f32, f32::max).min(220.0);
+    // Scale graph ceiling dynamically (displayed pacing when FG is active; spikes still flash red).
+    let pace_div = mult.max(1) as f32;
+    let peak = s
+        .history_ms
+        .iter()
+        .copied()
+        .map(|v| v / pace_div)
+        .fold(100.0f32, f32::max)
+        .min(220.0);
     let max_scale = if peak > 140.0 { 200.0 } else if peak > 90.0 { 133.0 } else { 100.0 };
 
     // Reference lines at 33 ms (30 FPS) and 66 ms (15 FPS).
@@ -581,7 +598,8 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     let slots = (gw - 4) / bar_w;
     let n = s.history_ms.len().min(slots as usize);
     let start_x = gx + gw - 2 - (n as u32) * bar_w;
-    for (i, &ms) in s.history_ms[s.history_ms.len() - n..].iter().enumerate() {
+    for (i, &raw_ms) in s.history_ms[s.history_ms.len() - n..].iter().enumerate() {
+        let ms = raw_ms / pace_div;
         let frac = (ms / max_scale).clamp(0.02, 1.0);
         let h = ((frac * (gh - 4) as f32) as u32).max(2);
         let bx = start_x + i as u32 * bar_w;
@@ -863,13 +881,13 @@ impl Panel {
         back: &ID3D12Resource,
         (width, height): (u32, u32),
         format: DXGI_FORMAT,
-    ) {
+    ) -> [u32; 4] {
         self.last_size = (width, height);
         if !shown().load(Ordering::Relaxed) || self.failed {
-            return;
+            return [0; 4];
         }
         let Some(snap) = self.snap.as_ref() else {
-            return;
+            return [0; 4];
         };
         let began = Instant::now();
         // Not the title's: the frame recorder leaves it out.
@@ -883,14 +901,16 @@ impl Panel {
             self.failed = self.buffers.is_none();
             self.changed = true;
         }
-        let Some(buffers) = &mut self.buffers else { return };
+        let Some(buffers) = &mut self.buffers else { return [0; 4] };
         if std::mem::take(&mut self.changed) {
             buffers.write(snap);
         }
         let (w, h) = size(scale);
+        let cw = w.min(width);
+        let ch = h.min(height);
         let list = &list.list;
         // SAFETY: an open list and live resources; the box lies within both.
-        unsafe {
+        let (dst_x, dst_y) = unsafe {
             if std::mem::take(&mut buffers.fresh) {
                 if buffers.uploaded {
                     list.ResourceBarrier(&[transition(
@@ -932,8 +952,8 @@ impl Panel {
                 left: 0,
                 top: 0,
                 front: 0,
-                right: w.min(width),
-                bottom: h.min(height),
+                right: cw,
+                bottom: ch,
                 back: 1,
             };
             let (dst_x, dst_y) = {
@@ -946,8 +966,6 @@ impl Panel {
                         _ => 0, // top-right default (never blocks top-left quest prompts)
                     }
                 });
-                let cw = w.min(width);
-                let ch = h.min(height);
                 match c {
                     1 => (0, 0),
                     2 => (width.saturating_sub(cw), height.saturating_sub(ch)),
@@ -956,8 +974,10 @@ impl Panel {
                 }
             };
             list.CopyTextureRegion(&to, dst_x, dst_y, 0, &from, Some(&part));
-        }
+            (dst_x, dst_y)
+        };
         self.cost += began.elapsed();
+        [dst_x, dst_y, dst_x + cw, dst_y + ch]
     }
 }
 

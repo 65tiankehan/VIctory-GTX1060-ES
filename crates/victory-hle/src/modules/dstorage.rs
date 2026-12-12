@@ -633,18 +633,56 @@ fn scheduler() -> Option<&'static Scheduler> {
         })
         .as_ref()?;
     STARTED.call_once(|| {
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let processors = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let number = |name: &str| std::env::var(name).ok();
+        let (workers, priority) = worker_settings(
+            number("VICTORY_DS_WORKERS").as_deref(),
+            number("VICTORY_DS_PRIORITY").as_deref(),
+            processors,
+        );
+        static LOWERED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let started = (0..workers)
             .filter(|i| {
                 std::thread::Builder::new()
                     .name(format!("dstorage {i}"))
-                    .spawn(|| work(scheduler))
+                    .spawn(move || {
+                        #[cfg(windows)]
+                        if priority != 0 {
+                            use windows_sys::Win32::System::Threading::{
+                                GetCurrentThread, SetThreadPriority,
+                            };
+                            // SAFETY: this thread's own priority.
+                            if unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0 {
+                                LOWERED.fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                        work(scheduler)
+                    })
                     .is_ok()
             })
             .count();
-        tracing::info!(workers = started, "dstorage: workers");
+        tracing::info!(
+            workers = started,
+            processors,
+            priority,
+            "dstorage: workers (VICTORY_DS_WORKERS, VICTORY_DS_PRIORITY)"
+        );
     });
     Some(scheduler)
+}
+
+/// DirectStorage worker count and thread priority from `VICTORY_DS_WORKERS`
+/// and `VICTORY_DS_PRIORITY` (ported from trustno1-coder/VIctory-NVIDIA /
+/// victory-tapin r24). Lowering priority (`-1`) prevents asset decompression
+/// bursts from starving frame-recording threads on 6-core CPUs.
+fn worker_settings(workers: Option<&str>, priority: Option<&str>, processors: usize) -> (usize, i32) {
+    let parse = |v: Option<&str>| v.and_then(|v| v.trim().parse::<i32>().ok());
+    let workers = match parse(workers) {
+        Some(n) if n > 0 => (n as usize).min(4 * processors.max(1)),
+        _ => processors,
+    };
+    let priority = parse(priority).map_or(0, |p| p.clamp(-2, 2));
+    (workers, priority)
 }
 
 impl Scheduler {
@@ -1566,10 +1604,15 @@ fn bcpack_tables() -> Result<&'static Tables, HRESULT> {
     }
 }
 
-/// The tables VIctory ships with.
+/// The tables VIctory ships with; with `VICTORY_BCPACK_FIXES=1` enables the
+/// three BC7/rANS decoder fixes (fxceless cd4402f405, Marvisak PR #2648 & #2649).
 #[cfg(not(test))]
 fn load_bcpack_tables() -> Result<Tables, String> {
-    Tables::builtin().map_err(|e| format!("the built-in BCPack tables: {e}"))
+    let fixes = std::env::var_os("VICTORY_BCPACK_FIXES").is_some_and(|v| v == "1");
+    if fixes {
+        tracing::info!("dstorage: BCPack decoder fixes enabled (VICTORY_BCPACK_FIXES=1)");
+    }
+    Tables::builtin_with(fixes).map_err(|e| format!("the built-in BCPack tables: {e}"))
 }
 
 /// Tests decode streams made against tables of their own, from this folder.

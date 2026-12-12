@@ -247,21 +247,31 @@ void keep(uint3 at : SV_DispatchThreadID) {
     }
     cells[at.y * CX + at.x] = float4(sum / 25.0, 1.0);
 }
+groupshared float3 g_mean[64];
 [RootSignature(RS)]
-[numthreads(1, 1, 1)]
-void mean() {
+[numthreads(64, 1, 1)]
+void mean(uint gi : SV_GroupIndex) {
     float3 sum = 0;
-    for (uint i = 0; i < CELLS; i++) sum += cells[i].rgb;
-    float4 was = cells[CELLS];
-    float3 now = sum / CELLS;
-    // (`jump` > 0: a change of more than that factor either way is
-    // followed at once, as a new room is.)
-    float a = max(dot(now, LUMA), 1e-5), b = max(dot(was.rgb, LUMA), 1e-5);
-    bool jumped = jump > 0.0 && max(a / b, b / a) > jump;
-    // Its fourth part: seconds since the light around last jumped (from
-    // 0.001; 0: nothing kept yet).
-    float age = was.a > 0.0 && !jumped ? was.a + dt : 0.001;
-    cells[CELLS] = float4(was.a > 0.0 ? lerp(was.rgb, now, jumped ? 1.0 : follow) : now, age);
+    for (uint i = gi; i < CELLS; i += 64) sum += cells[i].rgb;
+    g_mean[gi] = sum;
+    GroupMemoryBarrierWithGroupSync();
+    for (uint s = 32; s > 0; s >>= 1) {
+        if (gi < s) g_mean[gi] += g_mean[gi + s];
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (gi == 0) {
+        float4 was = cells[CELLS];
+        float3 now = g_mean[0] / CELLS;
+        now = any(isnan(now)) || any(isinf(now)) ? float3(0.06, 0.06, 0.06) : max(now, float3(0.04, 0.04, 0.04));
+        // (`jump` > 0: a change of more than that factor either way is
+        // followed at once, as a new room is.)
+        float a = max(dot(now, LUMA), 1e-5), b = max(dot(was.rgb, LUMA), 1e-5);
+        bool jumped = jump > 0.0 && max(a / b, b / a) > jump;
+        // Its fourth part: seconds since the light around last jumped (from
+        // 0.001; 0: nothing kept yet).
+        float age = was.a > 0.0 && !jumped ? was.a + dt : 0.001;
+        cells[CELLS] = float4(was.a > 0.0 ? lerp(was.rgb, now, jumped ? 1.0 : follow) : now, age);
+    }
 }
 #endif
 
@@ -418,6 +428,9 @@ void raise(uint3 at : SV_DispatchThreadID) {
     found = all + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
     found = clamp(found, 0.2 * all, 2.5 * all);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level * open;
+    // Prevent zero-feedback pitch-black collapse after fades or dark indoor cuts.
+    found = any(isnan(found)) || any(isinf(found)) ? float3(0.055, 0.054, 0.052) * level * open : found;
+    found = max(found, float3(0.055, 0.054, 0.052) * level * open);
     float3 was = unpack(light[p]);
     // Filter magenta garbage probes left by uninitialized/corrupted memory on AMD.
     if (was.g < 0.5 * min(was.r, was.b) && max(was.r, was.b) > 0.02) was = 0.0;
@@ -428,7 +441,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // title's leftover counts for no more than the estimate, then up to
     // `most` times it again: its history holds the place before.
     float bound = fresh > 0.0 ? lerp(1.0, most, saturate(cells[CELLS].a / fresh)) : most;
-    float top = max(dot(found, LUMA) * bound, 1e-6);
+    float top = max(dot(found, LUMA) * bound, 0.12);
     float has = dot(was, LUMA);
     was *= min(1.0, top / max(has, 1e-6));
     float3 written = max(was, found);

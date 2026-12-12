@@ -144,6 +144,10 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
 
 /// Whether frame `n` is saved.
 pub(crate) fn wanted(n: u64) -> bool {
+    static SPARSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SPARSE.get_or_init(|| std::env::var_os("VICTORY_CAPTURE_SPARSE").is_some_and(|v| v != "0")) {
+        return folder().is_some() && listed(n);
+    }
     // Before the world, with `VICTORY_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
     let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;

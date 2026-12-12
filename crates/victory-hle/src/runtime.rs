@@ -238,6 +238,9 @@ pub fn title() -> Title {
 #[cfg(windows)]
 pub fn use_console_timers() {
     use windows_sys::Win32::Media::timeBeginPeriod;
+    use windows_sys::Win32::System::Power::{
+        ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+    };
     use windows_sys::Win32::System::Threading::{
         GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
         PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
@@ -248,25 +251,45 @@ pub fn use_console_timers() {
     // when its window is not the one in front, as while its owner works in
     // another window or streams. The console has eight cores alike and no
     // such mode. `VICTORY_EFFICIENCY_MODE=1` leaves the system its choice.
-    let execution = if std::env::var_os("VICTORY_EFFICIENCY_MODE").is_some_and(|v| v == "1") {
-        0
+    // Fallback to EXECUTION_SPEED-only if IGNORE_TIMER_RESOLUTION is rejected,
+    // and keep display/system awake while running (ReVIctory ea1c570, GPL-3.0).
+    let efficiency_mode = std::env::var_os("VICTORY_EFFICIENCY_MODE").is_some_and(|v| v == "1");
+    let primary_mask = if efficiency_mode {
+        PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
     } else {
-        PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
     };
-    let keep = PROCESS_POWER_THROTTLING_STATE {
+    let mut keep = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ControlMask: PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION | execution,
+        ControlMask: primary_mask,
         StateMask: 0,
     };
     // SAFETY: plain process settings; `keep` outlives the call.
-    unsafe {
+    let mut power_unthrottled = unsafe {
         SetProcessInformation(
             GetCurrentProcess(),
             ProcessPowerThrottling,
-            (&raw const keep).cast(),
+            (&raw mut keep).cast(),
             size_of_val(&keep) as u32,
-        );
+        )
+    } != 0;
+    if !power_unthrottled && !efficiency_mode {
+        keep.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        // SAFETY: fallback opt-out of EcoQoS execution-speed throttling.
+        power_unthrottled = unsafe {
+            SetProcessInformation(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                (&raw mut keep).cast(),
+                size_of_val(&keep) as u32,
+            )
+        } != 0;
+    }
+    tracing::info!(power_unthrottled, "process EcoQoS throttling opt-out (ReVIctory ea1c570)");
+    // SAFETY: plain process timer and execution-state settings.
+    unsafe {
         timeBeginPeriod(1);
+        SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
     }
     ahead_of_other_programs();
 }

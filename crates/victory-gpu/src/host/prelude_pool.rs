@@ -38,7 +38,7 @@ impl Pool {
 }
 
 pub(super) enum Slot {
-    Owned(OnceLock<Option<Prelude>>),
+    Owned(OnceLock<Prelude>),
     Pooled(Mutex<Option<Prelude>>),
 }
 
@@ -49,18 +49,28 @@ impl Slot {
             return Self::Pooled(Mutex::new(None));
         }
         let owned = OnceLock::new();
-        if !lazy {
-            let _ = owned.set(owner.make_prelude());
+        if !lazy
+            && let Some(made) = owner.make_prelude()
+        {
+            let _ = owned.set(made);
         }
         Self::Owned(owned)
     }
 
     pub(super) fn record<T>(&self, pool: &Pool, record: impl FnOnce(&Prelude) -> T) -> Option<T> {
         match self {
-            Self::Owned(owned) => owned
-                .get_or_init(|| host().and_then(Host::make_prelude))
-                .as_ref()
-                .map(record),
+            // Non-sticky on OOM: if `make_prelude` fails once under commit
+            // pressure, do not cache the failure for the rest of the run
+            // (ported from VIctory-LITE 90dc8e0f).
+            Self::Owned(owned) => {
+                if let Some(prelude) = owned.get() {
+                    Some(record(prelude))
+                } else {
+                    let made = host().and_then(Host::make_prelude)?;
+                    let _ = owned.set(made.clone());
+                    Some(record(&made))
+                }
+            }
             Self::Pooled(held) => {
                 let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
                 if held.is_none() {
