@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6GB) - 2560x1080 21:9 Ultrawide FSR + MVFG 3x
+title PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6GB) - 2560x1080 21:9 Ultrawide FSR + MVFG 3x
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -79,14 +79,16 @@ if exist "%ROOT%ambient-live.txt" set "LARP_AMBIENT_LIVE=%ROOT%ambient-live.txt"
 set "LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0"
 
 set "LARP_SKIP_INTRO=1"
-set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
+set "LARP_PIPELINE_WORKERS=6"
+set "LARP_PRELOAD_THREADS=6"
+if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
 set "LARP_LAZY_PIPELINES=1"
 set "LARP_PRELOAD_NO_DEPTH=off"
 set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6 GB) - 2560x1080 21:9 ULTRAWIDE
+echo   PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6 GB) - 2560x1080 21:9 ULTRAWIDE
 echo   FSR 2.4.0 (0.45) + MVFG 3x + Reflex Boost + Full Props
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================

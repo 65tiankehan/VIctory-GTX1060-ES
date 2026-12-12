@@ -1,15 +1,20 @@
-# PascalVODKA v0.7.5 + AURA — **Vanguard Pascal v2.2** (Ultrawide, Mouselook Fix & Interlaced GI) — GTX 1060 6 GB
+# PascalVODKA v0.8.0 + AURA — **Vanguard Pascal v2.3** (Sharp FSR Textures, Async Meshemu, Ultrawide & Interlaced GI) — GTX 1060 6 GB
 
 Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pascal, sin Mesh Shaders ni Ray Tracing por hardware) que combina:
 
-1. **[PascalVODKA v0.7.5](https://github.com/CheatoOfficial/pascalvodka)** (`VODKA v0.6.3` + 40 fixes de `larp` del 8–12 dic + `meshemu` con *corner vertex draws* y *mesh batching* de 64 draws + `MVFG 3×` con `LARP_FG_TURN_RESET=8` + `FSR 2.4.0` + `with_miss_form=5` para autos y ventanas nocturnas + **VI-Ultrawide `larp-ultrawide`** integrado).
-2. **Parches portados de [AURA (`nogueiraaaabb/aura` v1.0.3)](https://github.com/nogueiraaaabb/aura)** (`01-aura-pacing-and-dyn-lod.patch` + `pace.rs`, 100% open-source, auditado limpio):
+1. **[PascalVODKA v0.8.0](https://github.com/CheatoOfficial/pascalvodka)** (rebase completo sobre **VODKA v0.7.0**, commit `501f43c`):
+   - **Texturas 1–2 niveles de mip más nítidas con FSR (`05a8d6d` + `b4840e9`)**: corrige el *secondary LOD bias* de los samplers de consola para que el bias negativo de FSR (`-1.585` / `-2.0`) llegue intacto al sampler D3D12 en vez de descartarse.
+   - **Cadenas mip 3D de nubes restauradas (`#4123`) + límites D3D12 (`#6288`) + tiling 1D (`#6248`)**.
+   - **Bloques de textura compactos de `32 MiB` en GPUs de 6 GB (`texheap` `BLOCK_COMPACT`)**: reduce fragmentación VRAM en **−411 MB**, los descartes de texturas (`dropped`) en **−91.5%** y los stalls `no_room` en **−81.5%**.
+   - **Nuevo proxy `d3d12.dll` (`meshemu` `00422be9` "sans gels")**: compila los pipelines mesh tardíos en un hilo en segundo plano (`off the drawing thread`), eliminando congelamientos de **60–2,094 ms** al girar la cámara.
+   - **Sombras limpias en GPUs NVIDIA de 32 lanes** (`#6164` sun-shadow tile counts + `trace_shadow_rays` + 8 shaders de reemplazo actualizados) + **guardados en segundo plano** + **2 de 2 back-buffer budgets ultrawide parcheados** + **`LARP_SEND_AS_PREPARED=1`**.
+2. **Parches portados de [AURA (`nogueiraaaabb/aura` v1.0.3)](https://github.com/nogueiraaaabb/aura)** (`01-aura-pacing-and-dyn-lod.patch` + `pace.rs`, rebased sobre `v0.8.0`, 100% open-source):
    - **`pace.rs` (`LARP_PACE_FPS` + `LARP_EVEN_PACING=1`)**: grilla de *frame pacing* exacta donde un cuadro tardío nunca acorta al siguiente (elimina *judder* con MVFG 3×).
    - **`LARP_DYN_LOD` Full-Props (`apply_lod_scale_only`)**: gobernador de distancia de detalle dinámico basado en mediana de 2 s (piso `0.55`) que **solo escala `lod_scale` y `grass_lod` y NUNCA sube `small_cull_threshold`** — así mesas, sillas y muebles interiores **siempre se dibujan al 100%**.
    - **`Fix-NVIDIA-ShaderHeap-ADMIN.cmd`**: sube el *shader heap* del driver NVIDIA de 512 MiB a 1024 MiB (`vodka.exe nvprofile`) para prevenir `0x887A0005`.
-3. **Fix definitivo de cámara / mouse (`02-mouselook-no-freeze.patch`)**:
-   - Extiende `STALE_US` (`100 ms → 1.5 s`) y `MINIGAME_LOCK_US` (`250 ms → 2.0 s`), hace auto-recuperable el hilo `vodka-raw-mouse` (re-registra `WM_INPUT` en lugar de terminar) y limpia `LOOK_LOCKED_BY_BLOCK` al recapturar el cursor (`F6` / `Alt+Tab`) para que la cámara **nunca deje de responder al mouse**.
-4. **🚀 Vanguard Pascal v2.2 (`03-vanguard-adaptive-shadows-temporal-gi.patch`) — Optimizaciones de vanguardia GPU/HLSL:**
+3. **Fix definitivo de cámara / mouse (`02-mouselook-no-freeze.patch`, rebased sobre `LookMotion` de VODKA 0.7.0)**:
+   - Extiende `MINIGAME_LOCK_US` (`250 ms → 2.0 s`), hace auto-recuperable el hilo `vodka-raw-mouse` (re-registra `WM_INPUT` en lugar de terminar) y limpia `LOOK_LOCKED_BY_BLOCK` al recapturar el cursor (`F6` / `Alt+Tab`) para que la cámara **nunca deje de responder al mouse**.
+4. **🚀 Vanguard Pascal v2.3 (`03-vanguard-adaptive-shadows-temporal-gi.patch`, rebased sobre `v0.8.0`) — Optimizaciones de vanguardia GPU/HLSL:**
    - **GI Temporal Entrelazado por Filas + Deduplicación (`LARP_AMBIENT_TEMPORAL=1`)**: en `ambient.rs`, el cómputo pesado de *N-body GI gather* (`160×90` puntos × `2,304` celdas = `33.2M` iteraciones) se ejecuta entrelazado en filas pares/impares (`20×6` en vez de `20×12` grupos por frame → **−50% de carga de cómputo en cada frame**, sin dientes de sierra en el frametime y continuidad bilateral `2×2`), deduplica `place + gather` entre `Role::Miss` y `Role::Resolve` en el mismo frame/depth y pasa `Role::Radiance` a mitad de tasa una vez inicializado (`KEPT=true`).
    - **Micro-optimización SFU para NVIDIA Pascal (`ambient.rs`)**: reemplaza `d / sqrt(...)` y multiplicaciones redundantes por `wdir = d * (w * rsqrt(...))` dentro del bucle interno de 2,304 iteraciones (~200M menos ops ALU/SFU por `gather`) y `sincos` + `rsqrt` + `inv_r2` precargado en el bucle SSAO de 12 taps por píxel.
    - **Gobernador Dinámico Adaptativo de Cascadas de Sombra Solar (`LARP_SKIP_SHADOW_MESH=auto`)**: ajusta automáticamente las cascadas solares `keep: 2 ↔ 1 ↔ 0` con histéresis de 2 segundos según FPS en vivo en el mundo 3D (`draws >= 200`), ahorrando hasta **3,699 draws de sombras por frame** bajo carga pesada y restaurando sombras cercanas automáticamente cuando sube el FPS, sin tocar nunca luces interiores ni objetos/mesas.
@@ -20,37 +25,37 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 
 ## Rendimiento real verificado en GTX 1060 6 GB + Core i5-8400
 
-| Escena / Perfil en vivo | FPS Base | FPS en pantalla (MVFG 3×) | Frametime / Hitches | RAM / VRAM |
-| :--- | :---: | :---: | :---: | :---: |
-| **🚀 v2.2 `2560×1080` Ultrawide (Test #46, 300 s)** | **21.3 avg · 13.1 min · 35.8 pico** | **64 – 107 FPS** | `27.9 – 56.7 ms` · **−49% hitches** · hasta **3,699 shadow draws ahorrados/frame** | `7.7 – 8.1 GB` RAM · `0` crashes · `0` TDR |
-| **Robo al banco (`2,088 draws`)** | **24 – 28 FPS** | **72 FPS** | `36.5 – 41.1 ms` | `7.6 GB` RAM / `4.7 GB` VRAM |
-| **Prisión sala común (`5,864 draws`, +18 NPCs)** | **18 FPS** | **~54 FPS** | `56.9 ms` | `7.7 GB` RAM / `4.8 GB` VRAM |
-| **Celda de Lucía (`3,896 draws`, 1% low = 16 FPS)** | **16 – 23 FPS** | **49 – 60 FPS** | `43.6 – 61.7 ms` | `7.7 GB` RAM / `4.8 GB` VRAM |
+| Versión / Escena en vivo (`2560×1080` 21:9 Ultrawide) | FPS Base (mín / prom / pico) | FPS en pantalla (MVFG 3×) | Hitches (`>70 ms`) | VRAM (`card_mb`) / `dropped` / `no_room` | Estabilidad |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **🔥 v2.3 (`PascalVODKA v0.8.0`, Test #52, caché caliente)** | **23.3 / 30.1 / 37.8 FPS** | **70 – 113 FPS** | **`17`** (**−87.9%**) | **`4,808 MB`** · `dropped=18` (**−91.5%**) · `no_room=79` (**−81.5%**) | `0` crashes · `0` TDR |
+| v2.2 (`PascalVODKA v0.7.5`, Test #46, 300 s) | 13.1 / 21.3 / 35.8 FPS | 39 – 107 FPS | `140` | `5,219 MB` · `dropped=213` · `no_room=427` | `0` crashes · `0` TDR |
+| Robo al banco (`2,088 draws`, 720p) | 24 – 28 FPS | 72 FPS | — | `4,700 MB` VRAM / `7.6 GB` RAM | `0` crashes |
+| Prisión sala común (`5,864 draws`, +18 NPCs) | 18 FPS | ~54 FPS | — | `4,800 MB` VRAM / `7.7 GB` RAM | `0` crashes |
 
-> **Nota de ingeniería A/B (i5-8400 6C/6T + GTX 1060 6 GB):** En pruebas controladas A/B (Test #45 vs Test #46), activar `LARP_SUBMIT_AHEAD=1` o bajar `--card-budget` por debajo del presupuesto real DXGI (`5.1 GB`) en 2560×1080 produjo contención en CPUs de 6 hilos y compactación `level=2` innecesaria; dejarlos en su valor óptimo nativo redujo los hitches `>70 ms` en **−49.1%** (`275 → 140`), los stalls VRAM `no_room` en **−77.0%** (`1,853 → 427`) y subió el piso mínimo 3D en **+28.4%** (`10.2 → 13.1 FPS`).
+> **Nota sobre la primera ejecución de `v0.8.0`:** Como `v0.8.0` actualiza el traductor de shaders (`#4916`), el primer arranque retraduce los ~4,400 shaders una única vez. Los launchers configuran `LARP_PIPELINE_WORKERS=6` y `LARP_PRELOAD_THREADS=6` (ajustá a tus núcleos físicos) y mantienen `LARP_IN_WORLD_PIPELINE_WORKERS=2` para que el juego no tironee; a partir del segundo arranque el caché se reutiliza de forma inmediata.
 
 ---
 
 ## Instalación rápida (sin archivos del juego ni cachés incluidos)
 
-1. Descargá el paquete base de **[PascalVODKA Releases](https://github.com/CheatoOfficial/pascalvodka/releases)** (`vodka-win64.zip`).
+1. Descargá el paquete base de **[PascalVODKA v0.8.0 Releases](https://github.com/CheatoOfficial/pascalvodka/releases)** (`vodka-win64.zip`, ya incluye el nuevo `d3d12.dll` `meshemu` `00422be9` sin congelamientos).
 2. Descargá los 4 archivos de **AMD FidelityFX SDK 2.4.0 (`fsr\`)** o ejecutá `scripts\get-runtimes.ps1`.
 3. Renombrá `meshemu\skip.txt` a `meshemu\skip.txt.off` para que no se omita ningún *mesh shader*.
-4. *(Recomendado — `v0.7.5 Vanguard Pascal v2.2`)*:
-   - Cloná `https://github.com/CheatoOfficial/pascalvodka` (commit `b1b0016` o posterior).
-   - Copiá `patches\pace.rs` a `crates\larp-gpu\src\pace.rs` y aplicá en orden:
+4. *(Recomendado — `v0.8.0 Vanguard Pascal v2.3`)*:
+   - Cloná `https://github.com/CheatoOfficial/pascalvodka` (tag `v0.8.0` / commit `501f43c` o posterior).
+   - Copiá `patches\pace.rs` a `crates\larp-gpu\src\pace.rs` y aplicá en orden (verificado limpio sobre `v0.8.0`):
      - `git apply patches\01-aura-pacing-and-dyn-lod.patch`
      - `git apply patches\02-mouselook-no-freeze.patch`
      - `git apply patches\03-vanguard-adaptive-shadows-temporal-gi.patch`
-   - Compilá con `cargo build --locked --release -p larp` (con `DXC` apuntando a `dxc.exe` para compilar los 5 `*.compute.miss.dxil`).
-   - Copiá `target\release\vodka.exe` y `target\shader-replace\*` a tu carpeta de PascalVODKA.
+   - Compilá con `cargo build --locked --release -p larp` (con `DXC` apuntando a `dxc.exe` para compilar todos los shaders actualizados y los 5 `*.compute.miss.dxil`).
+   - Copiá `target\release\vodka.exe`, `third-party\meshemu\d3d12.dll` y `target\shader-replace\*` (excluyendo los retirados en `retired_shaders.rs`) a tu carpeta de PascalVODKA.
 5. Copiá los `.cmd`, `ambient-live.txt` y la carpeta `ultrawide\` de esta carpeta (`pascalvodka-aura\`) a tu carpeta de PascalVODKA.
 6. Ejecutá **una vez** `Fix-NVIDIA-ShaderHeap-ADMIN.cmd` como Administrador.
 7. Elegí tu perfil:
-   - **`Jugar-PascalVODKA-2560x1080-Ultrawide.cmd`**: monitor **2560×1080 (21:9)** borderless, FSR 2.4.0 (`0.45`), MVFG 3×, Vanguard v2.2 (GI entrelazado + sombras adaptativas `auto`), Reflex Boost, Full Props.
+   - **`Jugar-PascalVODKA-2560x1080-Ultrawide.cmd`**: monitor **2560×1080 (21:9)** borderless, FSR 2.4.0 (`0.45`), MVFG 3×, Vanguard v2.3 (`v0.8.0` + texturas nítidas + GI entrelazado + sombras adaptativas `auto`), Reflex Boost, Full Props.
    - **`Jugar-PascalVODKA-2560x1080-MaxFPS.cmd`**: monitor **2560×1080 (21:9)** máximo rendimiento (FSR `0.38`, `TEXTURE_DETAIL=2`, sombras mesh `all`, GI entrelazado).
-   - **`Jugar-PascalVODKA-GTX1060-1Clic.cmd`**: monitor **16:9** (`1280×720`, FSR `0.67`, MVFG 3×, Vanguard v2.2, Reflex Boost, Full Props).
-   - **`Jugar-PascalVODKA-GTX1060-Paced60.cmd`**: grilla exacta **`20×3 = 60 FPS`** (`LARP_PACE_FPS=20` + `LARP_EVEN_PACING=1` + Vanguard v2.2).
+   - **`Jugar-PascalVODKA-GTX1060-1Clic.cmd`**: monitor **16:9** (`1280×720`, FSR `0.67`, MVFG 3×, Vanguard v2.3, Reflex Boost, Full Props).
+   - **`Jugar-PascalVODKA-GTX1060-Paced60.cmd`**: grilla exacta **`20×3 = 60 FPS`** (`LARP_PACE_FPS=20` + `LARP_EVEN_PACING=1` + Vanguard v2.3).
 
 > **Nota Windows 10 / Windows 11 < 24H2:** cambiá `LARP_AGILITY=0` a `LARP_AGILITY=1` en el `.cmd` para usar el Agility SDK `1.620.2` incluido.
 

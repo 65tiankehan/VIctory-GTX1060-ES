@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6GB) - MaxFPS 720p FSR 0.55 + MVFG 3x
+title PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6GB) - MaxFPS 720p FSR 0.55 + MVFG 3x
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -73,14 +73,16 @@ set "LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0"
 
 rem Arranque rapido + workers seguros para 16-20 GB RAM
 set "LARP_SKIP_INTRO=1"
-set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
+set "LARP_PIPELINE_WORKERS=6"
+set "LARP_PRELOAD_THREADS=6"
+if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
 set "LARP_LAZY_PIPELINES=1"
 set "LARP_PRELOAD_NO_DEPTH=off"
 set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6 GB) - 720p FSR 0.55 MaxFPS + MVFG 3x
+echo   PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6 GB) - 720p FSR 0.55 MaxFPS + MVFG 3x
 echo   Controles: F9 = HUD FPS/VRAM / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra P.
 echo ============================================================================
 echo.

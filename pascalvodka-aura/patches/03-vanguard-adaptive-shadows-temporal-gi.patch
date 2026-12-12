@@ -172,10 +172,10 @@ index 698cb97..d13dccb 100644
                  }
                  run(&pass.reflect, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index ef8887b..67c9822 100644
+index d21480f..d714d9d 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
-@@ -2035,14 +2035,70 @@ fn inc_dispatched() {
+@@ -2076,14 +2076,70 @@ fn inc_dispatched() {
  /// ([`State::far_shadow_mesh`]).
  static SHADOW_LEFT_OUT: AtomicU64 = AtomicU64::new(0);
  
@@ -248,7 +248,7 @@ index ef8887b..67c9822 100644
          let keep = match v.as_str() {
              "" | "0" | "off" | "false" | "none" => None,
              "1" | "on" | "true" | "far" | "near" | "smart" => Some(2),
-@@ -2052,12 +2108,17 @@ fn far_shadow_keep() -> Option<u32> {
+@@ -2093,12 +2149,17 @@ fn far_shadow_keep() -> Option<u32> {
          match keep {
              Some(keep) => tracing::info!(keep, "shadows: the sun's far cascades left out for mesh draws (LARP_SKIP_SHADOW_MESH)"),
              None if !matches!(v.as_str(), "" | "0" | "off" | "false" | "none") => {
@@ -269,10 +269,10 @@ index ef8887b..67c9822 100644
  
  /// The frame line's part for [`SHADOW_LEFT_OUT`], if any are left out.
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 30bbc1f..805dba3 100644
+index f69792e..7e12c93 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -14462,6 +14462,7 @@ impl Meter {
+@@ -15209,6 +15209,7 @@ impl Meter {
          let fps = frames / elapsed.as_secs_f64();
          let ms = elapsed.as_secs_f64() * 1000.0 / frames;
          let draws = (drawn - self.drawn) as f64 / frames;
