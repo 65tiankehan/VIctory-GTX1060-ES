@@ -23,10 +23,44 @@ index 99924b2..c54c409 100644
  pub mod capture;
  pub mod console;
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index ad4deec..003af3d 100644
+index ad4deec..b22fcc3 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
-@@ -1003,10 +1003,133 @@ pub unsafe fn updating(manager: usize) {
+@@ -701,6 +701,33 @@ fn draw_scale_value(opts: &[Opt]) -> Option<f64> {
+         .and_then(Opt::written)
+ }
+ 
++/// Scales ONLY distant `lod_scale` and `grass_lod` for `LARP_DYN_LOD`
++/// without raising `small_cull_threshold`, so tables, chairs, and indoor
++/// furniture props NEVER get culled when dynamic LOD trims distant detail.
++///
++/// # Safety
++/// `block` must be a writable settings block of [`BLOCK_SIZE`] bytes.
++unsafe fn apply_lod_scale_only(block: *mut u8, opts: &[Opt], scale: f64) {
++    for o in opts {
++        if !matches!(o.def.key, "lod_scale" | "grass_lod") || o.written().is_some() {
++            continue;
++        }
++        let Some(base) = o.title else {
++            continue;
++        };
++        if base <= 0.0 {
++            continue;
++        }
++        let val = match o.def.key {
++            "lod_scale" => (base * scale).clamp(0.50, 4.0),
++            "grass_lod" => (base * scale).clamp(0.35, 4.0),
++            _ => continue,
++        };
++        // SAFETY: `o.def.target` is a valid `Target::Field` within `BLOCK_SIZE` bytes of `block`.
++        unsafe { put(block, o.def.target, val) };
++    }
++}
++
+ /// Scales un-overridden draw-distance fields (`lod_scale`, `grass_lod`,
+ /// and inverse `small_cull_threshold` for `< 1.0`) from their captured base `o.title`,
+ /// or restores `o.title` when `scale` is `None`.
+@@ -1003,10 +1030,133 @@ pub unsafe fn updating(manager: usize) {
  /// # Safety
  /// `manager` must be the title's settings manager, at the entry of its
  /// update's condition.
@@ -161,17 +195,17 @@ index ad4deec..003af3d 100644
          return;
      }
      #[cfg(feature = "diagnostics")]
-@@ -1063,9 +1186,13 @@ pub unsafe fn asking(manager: usize) {
-         }
-     }
-     if recalc_draw_scale {
--        let scale = draw_scale_value(&s.opts);
-+        let scale = dyn_scale.or_else(|| draw_scale_value(&s.opts));
+@@ -1066,6 +1216,14 @@ pub unsafe fn asking(manager: usize) {
+         let scale = draw_scale_value(&s.opts);
          // SAFETY: our copy, BLOCK_SIZE bytes.
          unsafe { apply_draw_scale(block, &s.opts, scale) };
++        if let Some(dyn_s) = dyn_scale {
++            // SAFETY: our copy, BLOCK_SIZE bytes.
++            unsafe { apply_lod_scale_only(block, &s.opts, dyn_s) };
++        }
 +    } else if let Some(scale) = dyn_scale {
 +        // SAFETY: our copy, BLOCK_SIZE bytes.
-+        unsafe { apply_draw_scale(block, &s.opts, Some(scale)) };
++        unsafe { apply_lod_scale_only(block, &s.opts, scale) };
 +        given.push(format!("dyn_lod={scale:.2}"));
      }
      QUEUED.store(false, Ordering::Release);
