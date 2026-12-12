@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.7.5 + AURA (GTX 1060 6GB) - Grilla Exacta 20x3=60 FPS (AURA Even Pacing)
+title PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6GB) - Grilla Exacta 20x3=60 FPS (AURA Even Pacing)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -51,7 +51,7 @@ set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=3x"
 set "LARP_FG_HUDLESS=1"
 set "LARP_FG_TURN_RESET=8"
-set "LARP_SKIP_SHADOW_MESH=far"
+set "LARP_SKIP_SHADOW_MESH=auto"
 set "LARP_FRAME_RATE=60"
 set "LARP_DISPLAY_MODE=windowed"
 set "LARP_PROMPTS=kb"
@@ -63,10 +63,11 @@ rem AURA integration: Even Pacing + Dynamic LOD (piso 0.50 sin personajes Playmo
 set "LARP_PACE_FPS=20"
 set "LARP_EVEN_PACING=1"
 set "LARP_DYN_LOD=19,23,0.50,0.85"
-set "LARP_PIPELINE_WAIT_MS=12"
 
 rem Iluminacion indirecta sin RT por hardware + exclusion de 3 shaders con grano blanco interior
 set "LARP_AMBIENT=0.8"
+set "LARP_AMBIENT_TEMPORAL=1"
+set "LARP_EXP_AMBIENT_CLEAN=1"
 set "LARP_AMBIENT_ASIDE=1"
 if exist "%ROOT%ambient-live.txt" set "LARP_AMBIENT_LIVE=%ROOT%ambient-live.txt"
 set "LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0"
@@ -80,7 +81,7 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.7.5 + AURA (GTX 1060 6 GB) - 720p FSR 0.67 + AURA Paced 20x3=60 FPS
+echo   PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6 GB) - 720p FSR 0.67 + AURA Paced 20x3=60 FPS
 echo   Controles: F9 = HUD FPS/VRAM / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra P.
 echo ============================================================================
 echo.

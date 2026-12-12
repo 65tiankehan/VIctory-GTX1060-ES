@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.7.5 + AURA (GTX 1060 6GB) - Equilibrado 720p FSR 0.67 + MVFG 3x + Full Props
+title PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6GB) - Equilibrado 720p FSR 0.67 + MVFG 3x + Full Props
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -53,7 +53,7 @@ set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=3x"
 set "LARP_FG_HUDLESS=1"
 set "LARP_FG_TURN_RESET=8"
-set "LARP_SKIP_SHADOW_MESH=far"
+set "LARP_SKIP_SHADOW_MESH=auto"
 set "LARP_FRAME_RATE=60"
 set "LARP_REFLEX=boost"
 set "LARP_PROMPTS=auto"
@@ -72,6 +72,8 @@ set "LARP_EVEN_PACING=1"
 set "LARP_DYN_LOD=18,23,0.55,0.90"
 
 set "LARP_AMBIENT=0.8"
+set "LARP_AMBIENT_TEMPORAL=1"
+set "LARP_EXP_AMBIENT_CLEAN=1"
 set "LARP_AMBIENT_ASIDE=1"
 if exist "%ROOT%ambient-live.txt" set "LARP_AMBIENT_LIVE=%ROOT%ambient-live.txt"
 set "LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0"
@@ -84,7 +86,7 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.7.5 + AURA (GTX 1060 6 GB) - 1280x720 EQUILIBRADO
+echo   PascalVODKA v0.7.5 Vanguard v2.2 (GTX 1060 6 GB) - 1280x720 EQUILIBRADO
 echo   FSR 2.4.0 (0.67) + MVFG 3x + Reflex Boost + Full Props
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
