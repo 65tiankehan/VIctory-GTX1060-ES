@@ -1,8 +1,8 @@
-ambient=4.0
+ambient=3.4
 neutral=1.2
 chroma=1
 raymiss=1
-specular=0.14
+specular=0.08
 air=1.5
 replaced=0
 self=0.8

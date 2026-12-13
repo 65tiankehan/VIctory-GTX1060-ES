@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6GB) - 2560x1080 Anti-Ghosting (MVFG 2x)
+title PascalVODKA v0.8.1 Vanguard v2.8 (GTX 1060 6GB) - 2560x1080 Anti-Ghosting (MVFG 2x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -45,14 +45,14 @@ set "LARP_DISPLAY_MODE=borderless"
 
 rem FSR 3.1.6 @ 0.46 + MVFG 2x (60% menos ghosting que 3x, turn reset 4 deg)
 set "LARP_UPSCALER=fsr"
-set "LARP_UPSCALER_SCALE=0.39"
-set "LARP_SHARPENING=0.32"
-set "LARP_TEXTURE_DETAIL=2"
+set "LARP_UPSCALER_SCALE=0.62"
+set "LARP_SHARPENING=0.22"
+set "LARP_TEXTURE_DETAIL=1"
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=2x"
 set "LARP_FG_HUDLESS=1"
 set "LARP_FG_TURN_RESET=3"
-set "LARP_SKIP_SHADOW_MESH=all"
+set "LARP_SKIP_SHADOW_MESH=keep=1"
 set "LARP_FRAME_RATE=60"
 rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Streaming Rapido)
 set "LARP_AMBIENT_TEMPORAL=1"
@@ -70,12 +70,12 @@ set "LARP_VIGNETTE=0"
 set "LARP_AIM_VIGNETTE=0"
 set "LARP_DARK_EDGES=0"
 set "LARP_HEAT_HAZE=0"
-set "LARP_CROWD_DENSITY=0.45"
-set "LARP_TRAFFIC_DENSITY=0.45"
+set "LARP_CROWD_DENSITY=0.55"
+set "LARP_TRAFFIC_DENSITY=0.55"
 
 rem AURA Even Pacing + Anti-Pop-In LOD + Streaming Boost (si el juego sigue en HDD, descomenta LARP_DSTORAGE_CACHE_ALL=1)
 set "LARP_EVEN_PACING=1"
-set "LARP_DYN_LOD=24,30,0.45,0.85"
+set "LARP_DYN_LOD=16,22,0.88,1.00"
 set "LARP_INFLATE_CACHE_MB=512"
 set "LARP_DSTORAGE_WORKERS=3"
 set "LARP_THIN_LARGEST_FIRST=1"
@@ -101,8 +101,8 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6 GB) - 2560x1080 ANTI-GHOSTING
-echo   FSR 0.39 + MVFG 2x (Reset 3 deg) + Noche Clara + Colores Naturales
+echo   PascalVODKA v0.8.1 Vanguard v2.8 (GTX 1060 6 GB) - 2560x1080 ANTI-GHOSTING
+echo   1920x810->2560x1080 21:9 FSR 0.62 + LOD 1.0 + Sombras + MVFG 2x + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
 echo.
