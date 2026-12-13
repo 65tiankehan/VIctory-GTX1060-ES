@@ -279,16 +279,3 @@ index d21480f..d714d9d 100644
  }
  
  /// The frame line's part for [`SHADOW_LEFT_OUT`], if any are left out.
-diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index f69792e..7e12c93 100644
---- a/crates/larp-gpu/src/host.rs
-+++ b/crates/larp-gpu/src/host.rs
-@@ -15209,6 +15209,7 @@ impl Meter {
-         let fps = frames / elapsed.as_secs_f64();
-         let ms = elapsed.as_secs_f64() * 1000.0 / frames;
-         let draws = (drawn - self.drawn) as f64 / frames;
-+        crate::draw::update_adaptive_shadow(fps, draws);
-         (self.since, self.frames, self.drawn) = (std::time::Instant::now(), 0, drawn);
-         // Of a frame, ms preparing submissions and ms waiting for the GPU.
-         let [cpu, gpu] = [0, 1].map(|i| {
-

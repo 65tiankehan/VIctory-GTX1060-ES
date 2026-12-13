@@ -2,6 +2,14 @@ diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
 index f69792e..7e12c93 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
+@@ -15209,6 +15209,7 @@ impl Meter {
+         let fps = frames / elapsed.as_secs_f64();
+         let ms = elapsed.as_secs_f64() * 1000.0 / frames;
+         let draws = (drawn - self.drawn) as f64 / frames;
++        crate::draw::update_adaptive_shadow(fps, draws);
+         (self.since, self.frames, self.drawn) = (std::time::Instant::now(), 0, drawn);
+         // Of a frame, ms preparing submissions and ms waiting for the GPU.
+         let [cpu, gpu] = [0, 1].map(|i| {
 @@ -15848,6 +15849,7 @@ impl Host {
              {
                  let _zone = larp_tracy::zone!("swap chain Present");
@@ -23,7 +31,7 @@ index 2dfff12..07d301a 100644
  pub mod capture;
  pub mod console;
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index 2323644..9de7c10 100644
+index 2e9c883..be2ab4e 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
 @@ -782,6 +782,33 @@ fn draw_scale_value(opts: &[Opt]) -> Option<f64> {
@@ -60,7 +68,7 @@ index 2323644..9de7c10 100644
  /// Scales un-overridden draw-distance fields (`lod_scale`, `grass_lod`,
  /// and inverse `small_cull_threshold` for `< 1.0`) from their captured base `o.title`,
  /// or restores `o.title` when `scale` is `None`.
-@@ -1090,10 +1117,133 @@ pub unsafe fn updating(manager: usize) {
+@@ -1142,10 +1169,133 @@ pub unsafe fn updating(manager: usize) {
  /// # Safety
  /// `manager` must be the title's settings manager, at the entry of its
  /// update's condition.
@@ -195,7 +203,7 @@ index 2323644..9de7c10 100644
          return;
      }
      #[cfg(feature = "diagnostics")]
-@@ -1153,6 +1303,14 @@ pub unsafe fn asking(manager: usize) {
+@@ -1212,6 +1362,14 @@ pub unsafe fn asking(manager: usize) {
          let scale = draw_scale_value(&s.opts);
          // SAFETY: our copy, BLOCK_SIZE bytes.
          unsafe { apply_draw_scale(block, &s.opts, scale) };

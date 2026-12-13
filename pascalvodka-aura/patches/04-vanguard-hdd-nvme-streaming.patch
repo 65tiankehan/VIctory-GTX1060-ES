@@ -1,0 +1,100 @@
+diff --git a/crates/larp-hle/src/modules/dstorage.rs b/crates/larp-hle/src/modules/dstorage.rs
+index 0f84d54..38d4932 100644
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1238,19 +1238,43 @@ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRES
+         // at the failed request (runs amd-C and amd-C2, seconds after the
+         // world's first frame). It is read beside and copied in: our copy
+         // faults into the guard like the title's own writes.
+-        let bytes = if options & MEMORY_SOURCE == 0 {
+-            Some(read_file_bytes(request)?)
+-        } else {
+-            None
+-        };
+-        return stats::timed(Phase::Write, || {
+-            into_destination(request, into, size, |out| {
+-                if let Some(data) = &bytes {
+-                    out.copy_from_slice(data);
+-                    return Ok(size);
+-                }
+-                read_into(request, out).map(|()| size)
++        if options & MEMORY_SOURCE == 0 {
++            let wanted = if store::cache_all() {
++                store::wanted(request, file_id(request))
++            } else {
++                None
++            };
++            if let Some(stored) = wanted.as_ref().and_then(|w| stats::timed(Phase::Store, || w.get())) {
++                let data = stored.bytes();
++                let n = data.len().min(size);
++                return stats::timed(Phase::Write, || {
++                    into_destination(request, into, size, |out| {
++                        out[..n].copy_from_slice(&data[..n]);
++                        Ok(n)
++                    })
++                })
++                .map(|()| Served::Stored)
++                .map_err(|hr| fail(hr, "copying"));
++            }
++            let data = read_file_bytes(request)?;
++            let kept = wanted.as_ref().and_then(|w| stats::timed(Phase::Store, || w.keep(&data)));
++            let res = stats::timed(Phase::Write, || {
++                into_destination(request, into, size, |out| {
++                    out.copy_from_slice(&data);
++                    Ok(size)
++                })
+             })
++            .map(|()| Served::Plain)
++            .map_err(|hr| fail(hr, "copying"));
++            if res.is_ok()
++                && let (Some(wanted), Some(kept)) = (wanted, kept)
++            {
++                wanted.put(kept);
++            }
++            return res;
++        }
++        return stats::timed(Phase::Write, || {
++            into_destination(request, into, size, |out| read_into(request, out).map(|()| size))
+         })
+         .map(|()| Served::Plain)
+         .map_err(|hr| fail(hr, "copying"));
+diff --git a/crates/larp-hle/src/modules/dstorage/store.rs b/crates/larp-hle/src/modules/dstorage/store.rs
+index aaa456d..ab7e8bc 100644
+--- a/crates/larp-hle/src/modules/dstorage/store.rs
++++ b/crates/larp-hle/src/modules/dstorage/store.rs
+@@ -547,12 +547,32 @@ pub(crate) struct Wanted<'a> {
+     file: &'a FileId,
+ }
+ 
++/// `LARP_DSTORAGE_CACHE_ALL=1`: also cache ZLIB-only and Plain file reads
++/// in the NVMe dstorage store. Intended for setups where game `.rpf` files
++/// live on a mechanical HDD while `LARP_CACHE_DIR` is on an SSD/NVMe.
++pub(crate) fn cache_all() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| {
++        let on = std::env::var_os("LARP_DSTORAGE_CACHE_ALL")
++            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true"));
++        if on {
++            tracing::info!(
++                "dstorage store: HDD->NVMe full-tier caching enabled (ZLIB + Plain + BCPack) via LARP_DSTORAGE_CACHE_ALL=1"
++            );
++        }
++        on
++    })
++}
++
+ /// The store's interest in a request: a BCPack request (with or without
+ /// zlib) from a file the store can tell apart, while the store is open.
+-/// zlib alone is not stored: its inflate is a small part of the requests'
+-/// time, and a hit would read more bytes than the source it saves.
++/// With `LARP_DSTORAGE_CACHE_ALL=1`, ZLIB-only and Plain file reads are
++/// cached too so slow HDD sources promote automatically to the SSD cache.
+ pub(crate) fn wanted<'a>(request: &Request, file: Option<&'a FileId>) -> Option<Wanted<'a>> {
+-    if request.options & BCPACK == 0 {
++    if request.options & BCPACK == 0 && !cache_all() {
++        return None;
++    }
++    if request.source_size == 0 {
+         return None;
+     }
+     match STATE.load(Acquire) {
