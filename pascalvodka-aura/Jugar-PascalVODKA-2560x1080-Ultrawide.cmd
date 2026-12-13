@@ -45,13 +45,13 @@ set "LARP_DISPLAY_MODE=borderless"
 
 rem FSR 3.1.6 @ 0.46 + MVFG 2x (60% menos ghosting que 3x, turn reset 4 deg)
 set "LARP_UPSCALER=fsr"
-set "LARP_UPSCALER_SCALE=0.46"
-set "LARP_SHARPENING=0.25"
-set "LARP_TEXTURE_DETAIL=1"
+set "LARP_UPSCALER_SCALE=0.39"
+set "LARP_SHARPENING=0.32"
+set "LARP_TEXTURE_DETAIL=2"
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=2x"
 set "LARP_FG_HUDLESS=1"
-set "LARP_FG_TURN_RESET=4"
+set "LARP_FG_TURN_RESET=3"
 set "LARP_SKIP_SHADOW_MESH=auto"
 set "LARP_FRAME_RATE=60"
 rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Streaming Rapido)
@@ -70,12 +70,12 @@ set "LARP_VIGNETTE=0"
 set "LARP_AIM_VIGNETTE=0"
 set "LARP_DARK_EDGES=0"
 set "LARP_HEAT_HAZE=0"
-set "LARP_CROWD_DENSITY=0.75"
-set "LARP_TRAFFIC_DENSITY=0.75"
+set "LARP_CROWD_DENSITY=0.50"
+set "LARP_TRAFFIC_DENSITY=0.50"
 
 rem AURA Even Pacing + Anti-Pop-In LOD + Streaming Boost (si el juego sigue en HDD, descomenta LARP_DSTORAGE_CACHE_ALL=1)
 set "LARP_EVEN_PACING=1"
-set "LARP_DYN_LOD=18,24,0.78,0.98"
+set "LARP_DYN_LOD=20,28,0.52,0.88"
 set "LARP_INFLATE_CACHE_MB=512"
 set "LARP_DSTORAGE_WORKERS=6"
 rem set "LARP_DSTORAGE_CACHE_ALL=1"
@@ -101,7 +101,7 @@ set "LARP_HITCH_MS=70"
 echo.
 echo ============================================================================
 echo   PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6 GB) - 2560x1080 ANTI-GHOSTING
-echo   FSR 0.46 + MVFG 2x (Reset 4 deg) + Noche Clara + Colores Naturales
+echo   FSR 0.39 + MVFG 2x (Reset 3 deg) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
 echo.

@@ -44,13 +44,13 @@ set "LARP_ULTRAWIDE=1"
 set "LARP_DISPLAY_MODE=borderless"
 
 set "LARP_UPSCALER=fsr"
-set "LARP_UPSCALER_SCALE=0.42"
+set "LARP_UPSCALER_SCALE=0.36"
 set "LARP_SHARPENING=0.25"
 set "LARP_TEXTURE_DETAIL=2"
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=3x"
 set "LARP_FG_HUDLESS=1"
-set "LARP_FG_TURN_RESET=4"
+set "LARP_FG_TURN_RESET=3"
 set "LARP_SKIP_SHADOW_MESH=all"
 set "LARP_FRAME_RATE=60"
 rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Streaming Rapido)
@@ -100,7 +100,7 @@ set "LARP_HITCH_MS=70"
 echo.
 echo ============================================================================
 echo   PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6 GB) - 2560x1080 MAX FPS
-echo   FSR 0.42 + MVFG 3x (Reset 4 deg) + Noche Clara + Colores Naturales
+echo   FSR 0.36 + MVFG 3x (Reset 3 deg) (Reset 4 deg) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
 echo.
