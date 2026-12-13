@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.5 (GTX 1060 6GB) - 2560x1080 CERO GHOSTING (TAAU Nativo)
+title PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6GB) - 2560x1080 CERO GHOSTING (TAAU Nativo)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -54,6 +54,7 @@ rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Str
 set "LARP_AMBIENT_TEMPORAL=1"
 set "LARP_EXP_AMBIENT_CLEAN=1"
 set "LARP_AMBIENT_SPECULAR_BOUND=1"
+set "LARP_AMBIENT_SPECULAR_ALPHA=0"
 
 rem NVIDIA Reflex Boost + Post-FX limpios + Prompts auto (KBM/Xbox/PS)
 set "LARP_REFLEX=boost"
@@ -93,7 +94,7 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.5 (GTX 1060 6 GB) - 2560x1080 CERO GHOSTING
+echo   PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6 GB) - 2560x1080 CERO GHOSTING
 echo   Rockstar TAAU Nativo 0.50 (SIN FG) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================

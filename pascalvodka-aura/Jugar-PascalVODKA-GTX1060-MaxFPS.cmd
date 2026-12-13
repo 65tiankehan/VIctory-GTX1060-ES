@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.5 (GTX 1060 6GB) - 720p MaxFPS (MVFG 3x)
+title PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6GB) - 720p MaxFPS (MVFG 3x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -43,7 +43,7 @@ set "LARP_RESOLUTION=1280x720"
 set "LARP_DISPLAY_MODE=borderless"
 set "LARP_UPSCALER=fsr"
 set "LARP_UPSCALER_SCALE=0.60"
-set "LARP_SHARPENING=0.45"
+set "LARP_SHARPENING=0.25"
 set "LARP_TEXTURE_DETAIL=2"
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=3x"
@@ -55,6 +55,7 @@ rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Str
 set "LARP_AMBIENT_TEMPORAL=1"
 set "LARP_EXP_AMBIENT_CLEAN=1"
 set "LARP_AMBIENT_SPECULAR_BOUND=1"
+set "LARP_AMBIENT_SPECULAR_ALPHA=0"
 
 rem NVIDIA Reflex Boost + Post-FX limpios + Prompts auto (KBM/Xbox/PS)
 set "LARP_REFLEX=boost"
@@ -94,7 +95,7 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.5 (GTX 1060 6 GB) - 720p MAX FPS
+echo   PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6 GB) - 720p MAX FPS
 echo   FSR 0.60 + MVFG 3x (Reset 4 deg) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
