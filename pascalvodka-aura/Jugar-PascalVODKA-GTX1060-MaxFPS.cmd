@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6GB) - 720p MaxFPS (MVFG 3x)
+title PascalVODKA v0.8.1 Vanguard v2.6 (GTX 1060 6GB) - 720p MaxFPS (MVFG 3x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -90,12 +90,14 @@ set "LARP_PIPELINE_WORKERS=6"
 set "LARP_PRELOAD_THREADS=6"
 if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=3"
 set "LARP_LAZY_PIPELINES=1"
+set "LARP_LAZY_COMPUTE=1"
+set "LARP_DRIVER_CACHE_TRIM=0"
 set "LARP_PRELOAD_NO_DEPTH=drawn"
 set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.5.1 (GTX 1060 6 GB) - 720p MAX FPS
+echo   PascalVODKA v0.8.1 Vanguard v2.6 (GTX 1060 6 GB) - 720p MAX FPS
 echo   FSR 0.60 + MVFG 3x (Reset 4 deg) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
