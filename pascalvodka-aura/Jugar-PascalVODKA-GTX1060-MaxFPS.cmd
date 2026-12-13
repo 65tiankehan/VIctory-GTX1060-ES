@@ -74,7 +74,8 @@ rem AURA Even Pacing + Anti-Pop-In LOD + Streaming Boost (si el juego sigue en H
 set "LARP_EVEN_PACING=1"
 set "LARP_DYN_LOD=18,24,0.75,0.98"
 set "LARP_INFLATE_CACHE_MB=512"
-set "LARP_DSTORAGE_WORKERS=6"
+set "LARP_DSTORAGE_WORKERS=3"
+set "LARP_THIN_LARGEST_FIRST=1"
 rem set "LARP_DSTORAGE_CACHE_ALL=1"
 rem set "LARP_DSTORAGE_CACHE_GB=64"
 
@@ -88,7 +89,7 @@ rem Arranque rapido + 3 workers en mundo abierto (sin perder muebles/objetos)
 set "LARP_SKIP_INTRO=1"
 set "LARP_PIPELINE_WORKERS=6"
 set "LARP_PRELOAD_THREADS=6"
-if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=3"
+if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
 set "LARP_LAZY_PIPELINES=1"
 set "LARP_LAZY_COMPUTE=1"
 set "LARP_DRIVER_CACHE_TRIM=0"
