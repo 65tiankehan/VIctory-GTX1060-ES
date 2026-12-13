@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.6 (GTX 1060 6GB) - 2560x1080 MaxFPS (MVFG 3x)
+title PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6GB) - 2560x1080 MaxFPS (MVFG 3x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -99,7 +99,7 @@ set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.6 (GTX 1060 6 GB) - 2560x1080 MAX FPS
+echo   PascalVODKA v0.8.1 Vanguard v2.7 (GTX 1060 6 GB) - 2560x1080 MAX FPS
 echo   FSR 0.42 + MVFG 3x (Reset 4 deg) + Noche Clara + Colores Naturales
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================

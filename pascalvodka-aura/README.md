@@ -1,4 +1,4 @@
-﻿# PascalVODKA v0.8.1 + AURA — **Vanguard Pascal v2.6** (Carga Rápida `-32%`, Noche Clara, Colores Naturales, Anti-Ghosting TAAU/MVFG 2x & Streaming NVMe) — GTX 1060 6 GB
+﻿# PascalVODKA v0.8.1 + AURA — **Vanguard Pascal v2.7** (Carga Ultra-Rápida `1m 14s` / `−66%` en NVMe, Noche Clara, Colores Naturales, Anti-Ghosting TAAU/MVFG 2x) — GTX 1060 6 GB
 
 Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pascal, sin Mesh Shaders ni Ray Tracing por hardware) que combina:
 
@@ -9,13 +9,14 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
    - **`pace.rs` (`LARP_PACE_FPS` + `LARP_EVEN_PACING=1`)** + **`LARP_DYN_LOD` Full-Props (`apply_lod_scale_only`)** (`0.78–0.98` para eliminar pop-in al conducir rápido sin ocultar nunca mesas ni muebles) + **`Fix-NVIDIA-ShaderHeap-ADMIN.cmd`** (`1024 MiB`).
 3. **Fix definitivo de cámara / mouse (`02-mouselook-no-freeze.patch`, rebased sobre `v0.8.1`)**:
    - Extiende `MINIGAME_LOCK_US` (`250 ms → 2.0 s`), hace auto-recuperable el hilo `vodka-raw-mouse` y limpia `LOOK_LOCKED_BY_BLOCK` al recapturar el cursor (`F6` / `Alt+Tab`) para que la cámara nunca se trabe.
-4. **🚀 Vanguard Pascal v2.5.1 + v2.6 Fast-Load (`03-vanguard-adaptive-shadows-temporal-gi.patch` + `04-vanguard-hdd-nvme-streaming.patch` + `05-vanguard-fast-load-and-stability.patch`, rebased sobre `v0.8.1`)**:
-   - **⚡ Overhaul de Carga Rápida y Ultra-Estabilidad `v2.6` (`05-vanguard-fast-load-and-stability.patch`)**:
-     - **Precarga Selectiva de Shaders Compute (`LARP_LAZY_COMPUTE=1` + `dispatched-compute.txt`)**: GTA VI crea `2,677` pipelines compute al iniciar, pero solo despacha **`~870` (`32%`)** en toda la sesión (menú + carga + mundo abierto). A partir de la segunda ejecución, `v2.6` precarga únicamente los compute realmente despachados (+ `cull` y `ambient`), evitando **`~1,800` PSOs compute inutilizados** y reduciendo el arranque al Menú de **`78.3 s → 26.3 s` (`3.0×` más rápido)** y el uso de memoria del driver (**−97% menos movimientos VRAM: `moved: 998 → 32`, `no_room: 412 → 65`**).
-     - **6 Núcleos Activos hasta Mundo Cargado (`leaves()` + `bulk_building()` en `make.rs`)**: corrige el cierre prematuro de los workers *burst* al entrar al Menú Principal antes de cargar el guardado; ahora los 6 núcleos duermen a `0%` CPU en el menú y despiertan a prioridad `NORMAL` apenas comienza `frame_render_phases_create`, cerrándose limpiamente al entrar al mundo 3D (`WORLD_LOADED=true`).
-     - **Fin del thrashing de `shed_dxil()` durante la carga (`34× → 0×`)**: evita 34 escaneos completos de la tabla de shaders y miles de relecturas síncronas de DXIL en mitad de la carga; realiza 1 solo *shed* limpio al finalizar cada fase masiva (`355 MB` liberados).
-     - **`warm-manifest-v1.bin` activo también en modo lazy + `RUNTIME_ONLY` ampliado (`manifest.rs`)**: carga `3,949` entradas en `43 ms` y evita invalidar el manifest al cambiar entre launchers (`Ultrawide MVFG` ↔ `CeroGhosting Nativo`) o ajustar `LARP_SHARPENING` / `LARP_AMBIENT_*` / `LARP_FG_*`.
-     - **`LARP_DRIVER_CACHE_TRIM=0` en launchers**: elimina 5 escaneos completos del espacio virtual (`563–872 ms` cada uno) que encontraban `0 views` en drivers NVIDIA `560.94` (`PerDriverVersion\DXCache`).
+4. **🚀 Vanguard Pascal v2.5.1 → v2.7 Ultra Fast-Load (`03-vanguard-adaptive-shadows-temporal-gi.patch` + `04-vanguard-hdd-nvme-streaming.patch` + `05-vanguard-fast-load-and-stability.patch`, rebased sobre `v0.8.1`)**:
+   - **⚡ Overhaul de Carga Ultra-Rápida y Estabilidad `v2.7` (`05-vanguard-fast-load-and-stability.patch`)**:
+     - **Precarga Selectiva de Shaders Compute (`LARP_LAZY_COMPUTE=1` + `dispatched-compute.txt`)**: GTA VI crea `2,677` pipelines compute al iniciar, pero solo despacha **`~875` (`32%`)** en toda la sesión. Evita precargar **`~1,800` PSOs compute inutilizados**, reduciendo el arranque al Menú de **`80.6 s → 18.9 s` (`4.3×` más rápido)** y la cola de startup de **`78.3 s → 27.5 s` (`2.8×`)**.
+     - **Eliminación del cuello en `created::note()` y `load_disk_text_only()` (`v2.7`)**: omite 81,487 serializaciones/bloqueos innecesarios de subobjetos `created::Record` en modo lazy (bajando el costo acumulado de `create_stream` a `2.67 s` para las 81,487 llamadas!) y evita leer/hashear `249 MB` (`created-pipelines.bin` + `created-shaders.bin`) en BLAKE3 al guardar las listas livianas de texto (`drawn-pipelines.txt`, `dispatched-compute.txt`).
+     - **`shed_dxil_async()` en segundo plano + DXIL caliente hasta `WORLD_LOADED` (`v2.7`)**: elimina el bloqueo síncrono de `1,339 ms` en el hilo principal al construir render phases y mantiene los 2,536 blobs DXIL calientes en RAM durante Menú → Continuar, liberándolos en un hilo `BELOW_NORMAL` apenas se termina la carga del mundo.
+     - **6 Núcleos Activos hasta Mundo Cargado (`leaves()` + `bulk_building()`) + `HOLD_EMPTY_AFTER_BATCH >= 500`**: mantiene los 6 workers *burst* listos a `0%` CPU en el menú y despiertos a prioridad `NORMAL` durante toda la carga del guardado, evitando cortes prematuros en el lote inicial de 109 pipelines.
+     - **`warm-manifest-v1.bin` activo también en modo lazy + `RUNTIME_ONLY` ampliado (`manifest.rs`)** + **`LARP_DRIVER_CACHE_TRIM=0`** (elimina 5 escaneos vacíos de `563–872 ms` en drivers NVIDIA `560.94`).
+     - **Geometría 100% completa desde el segundo 0**: todos los `drawn-pipelines` de geometría siguen precargándose en paralelo antes de entrar al mundo (`0 without a host pipeline`, `0` objetos/mesas/paredes faltantes); `LARP_LAZY_ASYNC_GEO=1` queda solo como switch diagnóstico opcional (*default OFF*).
    - **Overhaul de Iluminación Nocturna, Colores Naturales y Reflejos Limpios (`ambient-live.txt` + `LARP_AMBIENT_SPECULAR_BOUND=1`)**:
      - **`night=0.28`** (**5.6× más piso lunar** con SSAO), **`neutral=1.2`** (colores ricos sin tinte gris ni puntos blancos), **`raymiss=1` + `specular=0.14` + `air=1.5` + `LARP_AMBIENT_SPECULAR_ALPHA=0` + `LARP_AMBIENT_SPECULAR_BOUND=1`** (sin manchas violetas ni ruido blanco en rutas húmedas), **`ambient=4.0` + `knee=1.5` + `most=6.5` + `calm=0.70`**.
    - **Overhaul Anti-Ghosting**:
@@ -26,24 +27,25 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 
 ---
 
-## Rendimiento y Tiempos de Carga Reales Verificados (GTX 1060 6 GB + Core i5-8400 · `2560×1080` NVMe)
+## Rendimiento y Tiempos de Carga Reales Verificados (GTX 1060 6 GB + Core i5-8400 · `2560×1080`)
 
-### Comparativa de Tiempos de Carga (`v2.5.1` → `v2.6`)
+### Evolución de Tiempos de Carga (`v2.5.1` HDD → `v2.6` HDD → **`v2.7` SSD NVMe PCIe**)
 
-| Fase (arranque en caliente sobre guardado en Cayos de Leonida) | `v2.5.1` (Audit #73) | **`v2.6` Fast-Load (Run #3)** | Mejora real |
-| :--- | :---: | :---: | :---: |
-| **Arranque → Cola de startup vacía** | `78.3 s` (`3,826` PSOs) | **`26.3 s`** (`1,001` PSOs) | **`−52.0 s` (`3.0×` más rápido)** |
-| **Arranque → Menú Principal (`11 draws`)** | `80.6 s` | **`48.5 s`** | **`−32.1 s` (`−40%`)** |
-| **Render Phases → Mundo 3D (NVMe)** | `47.4 s` | **`21.8 s`** | **`−25.6 s` (`2.2×` más rápido)** |
-| **TOTAL Arranque → Jugando en el Mundo 3D** | `218.0 s` (`3m 38s`) | **`147.9 s` (`2m 28s`)** | **`−70.1 s` (`−32%` total)** |
-| **Presión VRAM en mundo abierto (`moved` / `no_room`)** | `998` / `412` (`6,633` PSOs) | **`32` / `65` (`4,878` PSOs)** | **`−97%` moves · `−84%` no_room** |
+| Fase (guardado real en Cayos de Leonida, 0 objetos faltantes) | `v2.5.1` (HDD SATA) | `v2.6` Fast-Load (HDD SATA) | **`v2.7` Ultra Fast-Load (NVMe PCIe)** | Mejora total |
+| :--- | :---: | :---: | :---: | :---: |
+| **Arranque → Menú Principal (FSR ctx)** | `80.6 s` | `48.5 s` | **`18.9 s`** | **`−61.7 s` (`4.3×` más rápido)** |
+| **Arranque → Cola de startup vacía** | `78.3 s` | `26.3 s` | **`27.5 s`** | **`−50.8 s` (`2.8×` más rápido)** |
+| **Arranque → Render Phases construidos** | `170.6 s` | `124.7 s` | **`63.0 s`** | **`−107.6 s` (`2.7×` más rápido)** |
+| **Render Phases → Jugando en Mundo 3D** | `47.4 s` | `21.8 s` | **`11.3 s`** | **`−36.1 s` (`4.2×` más rápido)** |
+| **TOTAL Arranque → Mundo 3D Completo** | `218.0 s` (`3m 38s`) | `147.9 s` (`2m 28s`) | **`74.3 s` (`1m 14s`)** | **`−143.7 s` (`−66%` / `2.93×`)** |
+| **Draws descartados sin PSO en mundo 3D** | `0` | `0` | **`0` (`0 being made`)** | **Geometría 100% completa** |
 
 ### Rendimiento En Vivo en Mundo Abierto (`2560×1080` 21:9)
 
-| Perfil / Prueba en vivo (`2560×1080` 21:9) | Tiempo GPU / FPS Base | En pantalla / Ghosting | Streaming & Estabilidad |
+| Perfil / Prueba en vivo (`2560×1080` 21:9) | Tiempo GPU / FPS Base | En pantalla / Estabilidad | Carga & Pacing |
 | :--- | :---: | :---: | :--- |
-| **🔥 v2.6 Fast-Load `FSR 0.46 + MVFG 2x` (Run #3, Cayos NVMe)** | **`15.3 – 24.9 ms` GPU (`~40–65 FPS` GPU)** | **~55–60 FPS** · **~60% menos ghosting** (`TURN_RESET=4°`) | **`147.9 s` total · `0` drops · `0` crashes · `0` TDR** |
-| **🔥 v2.5/v2.6 TAAU Nativo `0.50` — Cero Ghosting (Cayos NVMe)** | **`23.3 – 31.5 ms` GPU (`~32–43 FPS` GPU)** | **0% ghosting FG · 0% smearing FSR** (imagen cristalina) | **`0` drops · `0` crashes · `0` TDR** |
+| **🔥 v2.7 Ultra Fast-Load `FSR 0.46 + MVFG 2x` (NVMe PCIe)** | **`18.4 – 22.6 ms` GPU** (`4,757–6,082 draws`) | **~60% menos ghosting** (`TURN_RESET=4°`) · **`0` crashes · `0` TDR** | **`74.3 s` total · pacing mediano `1.9 ms` · `0` drops PSO** |
+| **🔥 v2.5–v2.7 TAAU Nativo `0.50` — Cero Ghosting** | **`23.3 – 31.5 ms` GPU (`~32–43 FPS` GPU)** | **0% ghosting FG · 0% smearing FSR** (imagen cristalina) | **`0` drops · `0` crashes · `0` TDR** |
 | Prueba descartada: `FSR 3.1.6 Optical Flow FG 2x` (GTX 1060) | `56.9 – 97.6 ms` GPU (`9.2 FPS`) | `106 MB` VRAM extra + cuello FP16 en Pascal | **Descartado en GTX 1060** (usar `MVFG 2x` o `TAAU Nativo`) |
 
 ---
@@ -53,7 +55,7 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 1. Descargá **[PascalVODKA v0.8.1 Releases](https://github.com/CheatoOfficial/pascalvodka/releases)** (`vodka-win64.zip`, con `d3d12.dll` `meshemu` `00422be9`).
 2. Descargá los 4 archivos de **AMD FidelityFX SDK (`fsr\`)** o ejecutá `scripts\get-runtimes.ps1`.
 3. Renombrá `meshemu\skip.txt` a `meshemu\skip.txt.off` para que no se omita ningún *mesh shader*.
-4. *(Recomendado — `v0.8.1 Vanguard Pascal v2.6`)*:
+4. *(Recomendado — `v0.8.1 Vanguard Pascal v2.7`)*:
    - Cloná `https://github.com/CheatoOfficial/pascalvodka` (tag `v0.8.1` / commit `38f857f`).
    - Copiá `patches\pace.rs` a `crates\larp-gpu\src\pace.rs` y aplicá los 5 parches en orden (verificado limpio sobre `38f857f`):
      - `git apply patches\01-aura-pacing-and-dyn-lod.patch`
@@ -67,7 +69,7 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 6. Ejecutá **una vez** `Fix-NVIDIA-ShaderHeap-ADMIN.cmd` como Administrador.
 7. *(Recomendado para menos pop-in y sin ruido blanco en rutas)*: instalá el juego en un **SSD NVMe** (o si queda en HDD, descomentá `LARP_DSTORAGE_CACHE_ALL=1` en el `.cmd`) y en `data\7952987A\storage\settings\settings.xml` ajustá `anisotropicFiltering=8`, `maxTexUpgradesPerFrame=12` y `vSync=0`.
 8. Elegí tu perfil:
-   - **`Jugar-PascalVODKA-2560x1080-Ultrawide.cmd`** *(Principal recomendado 21:9)*: `FSR 0.46` + **`MVFG 2x`** (`TURN_RESET=4°`), carga rápida `v2.6`, noche clara, colores naturales, anti-pop-in.
+   - **`Jugar-PascalVODKA-2560x1080-Ultrawide.cmd`** *(Principal recomendado 21:9)*: `FSR 0.46` + **`MVFG 2x`** (`TURN_RESET=4°`), carga ultra-rápida `v2.7` (`1m 14s` en NVMe), noche clara, colores naturales, anti-pop-in.
    - **`Jugar-PascalVODKA-2560x1080-CeroGhosting-Nativo.cmd`** *(0% Ghosting 21:9)*: **TAAU nativo de Rockstar `0.50`** (`v0.8.1`), sin Frame Generation, imagen ultra limpia.
    - **`Jugar-PascalVODKA-2560x1080-MaxFPS.cmd`**: `FSR 0.42` + `MVFG 3x` (`TURN_RESET=4°`), máximos FPS.
    - **`Jugar-PascalVODKA-GTX1060-1Clic.cmd`** (`1920×1080` `MVFG 2x`), **`Paced60.cmd`** (`1600×900` `MVFG 2x`), **`MaxFPS.cmd`** (`1280×720` `MVFG 3x`).

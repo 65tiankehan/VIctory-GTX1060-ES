@@ -1,5 +1,107 @@
+diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
+index 6e9e81f..c7e63ec 100644
+--- a/crates/larp-gpu/src/pipeline.rs
++++ b/crates/larp-gpu/src/pipeline.rs
+@@ -164,6 +164,43 @@ pub(crate) fn shed_dxil() {
+         tracing::info!(count, freed_mb = format_args!("{:.1}", freed as f64 / (1024.0 * 1024.0)), "shader translations: shed DXIL blobs after warmup (reloaded from shader cache on demand)");
+     }
+ }
++
++/// Runs [`shed_dxil`] asynchronously on a low-priority background thread so
++/// startup / render-phase barriers never block the title thread for >1 s.
++pub(crate) fn shed_dxil_async() {
++    if !shed_dxil_enabled() {
++        return;
++    }
++    static RUNNING: AtomicBool = AtomicBool::new(false);
++    if RUNNING.swap(true, Ordering::AcqRel) {
++        return;
++    }
++    let spawned = std::thread::Builder::new()
++        .name("larp-shed-dxil".into())
++        .spawn(|| {
++            // SAFETY: lowers priority of this background cleanup thread only.
++            unsafe {
++                use windows::Win32::System::Threading::{
++                    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
++                };
++                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
++            }
++            shed_dxil();
++            RUNNING.store(false, Ordering::Release);
++        });
++    if spawned.is_err() {
++        RUNNING.store(false, Ordering::Release);
++        shed_dxil();
++    }
++}
++
++static CREATE_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static CREATE_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++pub(crate) fn create_stats() -> (u64, u64) {
++    use std::sync::atomic::Ordering::Relaxed;
++    (CREATE_CALLS.load(Relaxed), CREATE_NS.load(Relaxed) / 1_000_000)
++}
+ /// The shared container for `bytes`.
+ fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
+     shared_shader(stage, blake3::hash(bytes), Cow::Borrowed(bytes))
+@@ -1026,14 +1063,17 @@ fn hand_out(
+     let host = make::Pending::new(shaders.clone(), graphics);
+     let builder = of_builder(&shaders);
+     // The structure builder's are never made; every other is queued for
+-    // the workers now, and listed for the next start.
++    // the workers now, and listed for the next start (skipped in lazy mode,
++    // which never replays created-pipelines.bin / created-shaders.bin).
+     let host = if builder || shaders.is_empty() {
+         Arc::new(host)
+     } else {
+-        for s in &shaders {
+-            record.shader(s);
++        if !make::lazy_pipelines() {
++            for s in &shaders {
++                record.shader(s);
++            }
++            created::note(host.key(), &record, &shaders);
+         }
+-        created::note(host.key(), &record, &shaders);
+         make::created(host)
+     };
+     let quad = OnceLock::new();
+@@ -1151,9 +1191,11 @@ pub(crate) extern "system" fn create_stream(
+     if desc.stream.is_null() {
+         return E_INVALIDARG;
+     }
++    let began = std::time::Instant::now();
+     let mut shaders = Vec::new();
+     let mut graphics = host::GraphicsState::default();
+-    let mut record = created::Record::new(true);
++    let record_creations = !make::lazy_pipelines();
++    let mut record = created::Record::new(record_creations);
+     let mut at = 0;
+     while at + 8 <= desc.size {
+         // SAFETY: inside the stream the title passes.
+@@ -1173,13 +1215,16 @@ pub(crate) extern "system" fn create_stream(
+         }
+         // SAFETY: a whole subobject of this kind, `size` bytes, lies at `at`.
+         unsafe {
+-            if graphics.read(kind, desc.stream.add(at)) {
++            if graphics.read(kind, desc.stream.add(at)) && record_creations {
+                 record.subobject(kind, desc.stream.add(at), size);
+             }
+         }
+         at += size;
+     }
+-    hand_out(shaders, Some(Arc::new(graphics)), record, iid, out)
++    let hr = hand_out(shaders, Some(Arc::new(graphics)), record, iid, out);
++    CREATE_CALLS.fetch_add(1, Ordering::Relaxed);
++    CREATE_NS.fetch_add(began.elapsed().as_nanos() as u64, Ordering::Relaxed);
++    hr
+ }
+ 
+ extern "system" fn query(this: This, iid: *const Iid, out: *mut This) -> HRESULT {
 diff --git a/crates/larp-gpu/src/pipeline/created.rs b/crates/larp-gpu/src/pipeline/created.rs
-index 48e479a..e4bcd48 100644
+index 48e479a..f4f889c 100644
 --- a/crates/larp-gpu/src/pipeline/created.rs
 +++ b/crates/larp-gpu/src/pipeline/created.rs
 @@ -63,6 +63,9 @@ const QUADS_FILE: &str = "quad-pipelines.txt";
@@ -49,7 +151,14 @@ index 48e479a..e4bcd48 100644
          })
  }
  
-@@ -233,6 +252,7 @@ struct Disk {
+@@ -227,12 +246,14 @@ pub(crate) fn waiting() -> bool {
+ /// records, the hashes of the stored containers, each file's length up to
+ /// its last whole record, and the pipelines with a quad mask variant.
+ struct Disk {
++    bins_indexed: bool,
+     keys: HashSet<String>,
+     whole: u64,
+     shaders: HashSet<String>,
      shaders_whole: u64,
      quads: HashSet<String>,
      drawn: HashSet<String>,
@@ -57,24 +166,77 @@ index 48e479a..e4bcd48 100644
  }
  
  static DISK: Mutex<Option<Disk>> = Mutex::new(None);
-@@ -327,6 +347,7 @@ fn load_disk(dir: &Path) -> io::Result<Disk> {
-         shaders_whole,
-         quads: read_keys(&dir.join(QUADS_FILE)),
-         drawn: read_keys(&dir.join(DRAWN_FILE)),
-+        dispatched: read_keys(&dir.join(DISPATCHED_FILE)),
-     })
+@@ -315,19 +336,40 @@ fn read_records(
+     Ok(whole)
  }
  
-@@ -383,7 +404,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
-             Err(e) => return Some(Err(e)),
-         },
-     };
+-fn load_disk(dir: &Path) -> io::Result<Disk> {
++fn load_disk_text_only(dir: &Path) -> Disk {
++    Disk {
++        bins_indexed: false,
++        keys: HashSet::new(),
++        whole: 0,
++        shaders: HashSet::new(),
++        shaders_whole: 0,
++        quads: read_keys(&dir.join(QUADS_FILE)),
++        drawn: read_keys(&dir.join(DRAWN_FILE)),
++        dispatched: read_keys(&dir.join(DISPATCHED_FILE)),
++    }
++}
++
++fn ensure_bins_indexed(disk: &mut Disk, dir: &Path) -> io::Result<()> {
++    if disk.bins_indexed {
++        return Ok(());
++    }
+     let (keys, whole) = index_file(&dir.join(FILE), TAG, indexed_key)?;
+     let (shaders, shaders_whole) = index_file(&dir.join(SHADERS_FILE), SHADERS_TAG, |body| {
+         Some(blake3::hash(body).to_hex()[..16].to_owned())
+     })?;
+-    Ok(Disk {
+-        keys,
+-        whole,
+-        shaders,
+-        shaders_whole,
+-        quads: read_keys(&dir.join(QUADS_FILE)),
+-        drawn: read_keys(&dir.join(DRAWN_FILE)),
+-    })
++    disk.keys = keys;
++    disk.whole = whole;
++    disk.shaders = shaders;
++    disk.shaders_whole = shaders_whole;
++    disk.bins_indexed = true;
++    Ok(())
++}
++
++#[cfg_attr(not(test), allow(dead_code))]
++fn load_disk(dir: &Path) -> io::Result<Disk> {
++    let mut disk = load_disk_text_only(dir);
++    ensure_bins_indexed(&mut disk, dir)?;
++    Ok(disk)
+ }
+ 
+ /// Writes `bodies`, each behind its length, at `whole` of the file at
+@@ -375,15 +417,10 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+     let dir = super::blobs::dir()?;
+     // Held over the writes: one save at a time.
+     let mut disk = DISK.lock().unwrap_or_else(|e| e.into_inner());
+-    let disk = match disk.as_mut() {
+-        Some(disk) => disk,
+-        None if !waiting() => return None,
+-        None => match load_disk(dir) {
+-            Ok(index) => disk.insert(index),
+-            Err(e) => return Some(Err(e)),
+-        },
+-    };
 -    let (fresh, fresh_shaders, fresh_quads, fresh_drawn) = {
++    if disk.is_none() && !waiting() {
++        return None;
++    }
 +    let (fresh, fresh_shaders, fresh_quads, fresh_drawn, fresh_dispatched) = {
          let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
          let noted = noted.as_mut()?;
          (
-@@ -391,21 +412,30 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+@@ -391,23 +428,39 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
              std::mem::take(&mut noted.fresh_shaders),
              std::mem::take(&mut noted.fresh_quads),
              std::mem::take(&mut noted.fresh_drawn),
@@ -90,13 +252,11 @@ index 48e479a..e4bcd48 100644
 +    {
          return None;
      }
-     let new_shaders: Vec<_> = fresh_shaders.into_iter().filter(|s| !disk.shaders.contains(&s.hash)).collect();
-     let new: Vec<_> = fresh.into_iter().filter(|(key, _)| !disk.keys.contains(key)).collect();
-     let new_quads: Vec<_> = fresh_quads.into_iter().filter(|key| !disk.quads.contains(key)).collect();
-     let new_drawn: Vec<_> = fresh_drawn.into_iter().filter(|key| !disk.drawn.contains(key)).collect();
+-    let new_shaders: Vec<_> = fresh_shaders.into_iter().filter(|s| !disk.shaders.contains(&s.hash)).collect();
+-    let new: Vec<_> = fresh.into_iter().filter(|(key, _)| !disk.keys.contains(key)).collect();
+-    let new_quads: Vec<_> = fresh_quads.into_iter().filter(|key| !disk.quads.contains(key)).collect();
+-    let new_drawn: Vec<_> = fresh_drawn.into_iter().filter(|key| !disk.drawn.contains(key)).collect();
 -    let put_back = |new_shaders, new, new_quads: Vec<String>, new_drawn: Vec<String>| {
-+    let new_dispatched: Vec<_> =
-+        fresh_dispatched.into_iter().filter(|key| !disk.dispatched.contains(key)).collect();
 +    let put_back = |new_shaders, new, new_quads: Vec<String>, new_drawn: Vec<String>, new_dispatched: Vec<String>| {
          if let Some(noted) = NOTED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
              noted.fresh_shaders.extend::<Vec<_>>(new_shaders);
@@ -106,8 +266,23 @@ index 48e479a..e4bcd48 100644
 +            noted.fresh_dispatched.extend(new_dispatched);
          }
      };
++    let disk = disk.get_or_insert_with(|| load_disk_text_only(dir));
++    if (!fresh.is_empty() || !fresh_shaders.is_empty())
++        && let Err(e) = ensure_bins_indexed(disk, dir)
++    {
++        put_back(fresh_shaders, fresh, fresh_quads, fresh_drawn, fresh_dispatched);
++        return Some(Err(e));
++    }
++    let new_shaders: Vec<_> = fresh_shaders.into_iter().filter(|s| !disk.shaders.contains(&s.hash)).collect();
++    let new: Vec<_> = fresh.into_iter().filter(|(key, _)| !disk.keys.contains(key)).collect();
++    let new_quads: Vec<_> = fresh_quads.into_iter().filter(|key| !disk.quads.contains(key)).collect();
++    let new_drawn: Vec<_> = fresh_drawn.into_iter().filter(|key| !disk.drawn.contains(key)).collect();
++    let new_dispatched: Vec<_> =
++        fresh_dispatched.into_iter().filter(|key| !disk.dispatched.contains(key)).collect();
      if !new_shaders.is_empty() {
-@@ -416,7 +446,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+         let bodies = new_shaders.iter().map(|s| s.container.as_slice());
+         match append(&dir.join(SHADERS_FILE), disk.shaders_whole, SHADERS_TAG, bodies) {
+@@ -416,7 +469,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
                  disk.shaders.extend(new_shaders.into_iter().map(|s| s.hash.clone()));
              }
              Err(e) => {
@@ -116,7 +291,7 @@ index 48e479a..e4bcd48 100644
                  return Some(Err(e));
              }
          }
-@@ -425,7 +455,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+@@ -425,7 +478,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
          match append(&dir.join(FILE), disk.whole, TAG, new.iter().map(|(_, body)| body.as_slice())) {
              Ok(whole) => disk.whole = whole,
              Err(e) => {
@@ -125,7 +300,7 @@ index 48e479a..e4bcd48 100644
                  return Some(Err(e));
              }
          }
-@@ -436,7 +466,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+@@ -436,7 +489,7 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
          match append_keys(&dir.join(QUADS_FILE), &new_quads) {
              Ok(()) => disk.quads.extend(new_quads),
              Err(e) => {
@@ -134,7 +309,7 @@ index 48e479a..e4bcd48 100644
                  return Some(Err(e));
              }
          }
-@@ -445,7 +475,16 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+@@ -445,7 +498,16 @@ pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
          match append_keys(&dir.join(DRAWN_FILE), &new_drawn) {
              Ok(()) => disk.drawn.extend(new_drawn),
              Err(e) => {
@@ -152,7 +327,7 @@ index 48e479a..e4bcd48 100644
                  return Some(Err(e));
              }
          }
-@@ -713,6 +752,12 @@ pub(crate) fn drawn() -> HashSet<String> {
+@@ -713,6 +775,12 @@ pub(crate) fn drawn() -> HashSet<String> {
      read_keys(&dir.join(DRAWN_FILE))
  }
  
@@ -166,7 +341,7 @@ index 48e479a..e4bcd48 100644
  
  /// One creation read back from the file.
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index ac58255..af28586 100644
+index ac58255..89649fe 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
 @@ -787,7 +787,9 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
@@ -191,7 +366,16 @@ index ac58255..af28586 100644
              super::created::note_drawn(&p.key);
          }
          if let Some(base) = &p.base {
-@@ -1397,10 +1401,46 @@ fn prior_draws() -> &'static HashSet<String> {
+@@ -1381,7 +1385,7 @@ fn queue(p: &Arc<Pending>) {
+ 
+ /// Lazy mode skips replay of the full creation list. Still prepare the
+ /// pipelines a cutscene cannot afford to wait on during its first shots.
+-fn lazy_pipelines() -> bool {
++pub(crate) fn lazy_pipelines() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| {
+         std::env::var("LARP_LAZY_PIPELINES")
+@@ -1397,10 +1401,60 @@ fn prior_draws() -> &'static HashSet<String> {
      DRAWN.get_or_init(super::created::drawn)
  }
  
@@ -210,6 +394,20 @@ index ac58255..af28586 100644
 +    *ON.get_or_init(|| {
 +        !std::env::var("LARP_LAZY_COMPUTE").is_ok_and(|v| {
 +            matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
++        })
++    })
++}
++
++/// `LARP_LAZY_ASYNC_GEO`: opt-in diagnostic switch to defer depth-tested world
++/// geometry & mesh pipelines (`Pending::is_async_geometry()`) to on-demand
++/// loading instead of preloading them during startup / `frame_render_phases_create`.
++/// Default OFF because deferring drawn world geometry causes visible pop-in
++/// during the first minute in-world; set `LARP_LAZY_ASYNC_GEO=1` to opt in.
++fn lazy_async_geo() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| {
++        std::env::var("LARP_LAZY_ASYNC_GEO").is_ok_and(|v| {
++            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
 +        })
 +    })
 +}
@@ -238,7 +436,7 @@ index ac58255..af28586 100644
  /// Compute dispatches are synchronous. Deferring them to their first
  /// dispatch can cost seconds of the opening sequence while its clock runs.
  /// In lazy mode use the title's own two creation batches, with the usual
-@@ -1411,8 +1451,14 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
+@@ -1411,8 +1465,15 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
      START.call_once(|| {
          if lazy {
              set_worker_phase(&HOLD, true);
@@ -249,26 +447,38 @@ index ac58255..af28586 100644
 +                drawn = prior_draws().len(),
 +                dispatched_compute = prior_dispatched().len(),
 +                lazy_compute = lazy_compute() && prior_dispatched().len() >= MIN_DISPATCHED_COMPUTE,
++                lazy_async_geo = lazy_async_geo(),
 +                "pipelines: selective startup for lazy compilation"
 +            );
              progress();
          } else {
              listed();
-@@ -1423,7 +1469,12 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
-     if !p.computes() && prior_draws().contains(p.key()) {
+@@ -1420,13 +1481,21 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
+     });
+     CREATED[usize::from(p.computes())].fetch_add(1, Ordering::Relaxed);
+     let p = shared(p);
+-    if !p.computes() && prior_draws().contains(p.key()) {
++    let defer_async_geo = lazy && lazy_async_geo() && p.is_async_geometry();
++    if !p.computes() && !defer_async_geo && prior_draws().contains(p.key()) {
          p.mark_preload_drawn();
      }
 -    if preload_on_creation(lazy, p.computes(), p.preload_tier()) {
 +    let should_queue = if p.computes() {
 +        preload_compute_on_creation(lazy, &p)
++    } else if defer_async_geo {
++        false
 +    } else {
 +        preload_on_creation(lazy, false, p.preload_tier())
 +    };
 +    if should_queue {
          queue(&p);
      }
-     if lazy && !p.computes() {
-@@ -1539,6 +1590,7 @@ fn end_startup() {
+-    if lazy && !p.computes() {
++    if lazy && !p.computes() && !defer_async_geo {
+         static QUADS: OnceLock<HashSet<String>> = OnceLock::new();
+         if QUADS.get_or_init(super::created::quads).contains(p.key()) {
+             let q = shared(Pending::quad_of(&p));
+@@ -1539,6 +1608,7 @@ fn end_startup() {
  }
  
  const HOLD_EMPTY: Duration = Duration::from_secs(3);
@@ -276,17 +486,45 @@ index ac58255..af28586 100644
  
  /// Whether the title stands in [`wait_until_all_made`] (its watchdog is
  /// fed meanwhile, [`feeder`]).
-@@ -1642,7 +1694,8 @@ fn progress() {
+@@ -1588,10 +1658,13 @@ pub fn wait_until_all_made() {
+     WORLD_LOADED.store(true, Ordering::Relaxed);
+     set_worker_phase(&AT_PHASES, false);
+     sync_driver_compiler_priority(false);
+-    super::shed_dxil();
++    super::shed_dxil_async();
++    let (create_calls, create_ms) = super::create_stats();
+     tracing::info!(
+         queued_at_its_start = waiting,
+         ms = began.elapsed().as_millis() as u64,
++        create_calls,
++        create_ms,
+         "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
+     );
+ }
+@@ -1642,7 +1715,8 @@ fn progress() {
              let hold = HOLD.load(Ordering::Relaxed);
              if waiting == 0 {
                  let since = *empty_since.get_or_insert_with(Instant::now);
 -                if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY {
-+                let hold_empty = if made >= 100 { HOLD_EMPTY_AFTER_BATCH } else { HOLD_EMPTY };
++                let hold_empty = if made >= 500 { HOLD_EMPTY_AFTER_BATCH } else { HOLD_EMPTY };
 +                if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= hold_empty {
                      end_startup();
                      sync_driver_compiler_priority(false);
                      tracing::info!(
-@@ -2043,10 +2096,13 @@ fn in_world_requested_cap() -> usize {
+@@ -1654,7 +1728,11 @@ fn progress() {
+                         preload_ram_skipped = PRELOAD_RAM_SKIPPED.load(Ordering::Relaxed),
+                         "pipelines: startup queue drained, switching to steady workers"
+                     );
+-                    super::shed_dxil();
++                    // Keep translated DXIL hot in RAM across Main Menu -> save load;
++                    // `wait_until_all_made()` sheds it asynchronously once the world is built.
++                    if WORLD_LOADED.load(Ordering::Relaxed) {
++                        super::shed_dxil_async();
++                    }
+                 }
+                 if !HOLD.load(Ordering::Relaxed) {
+                     batch_from = FINISHED.load(Ordering::Relaxed);
+@@ -2043,10 +2121,13 @@ fn in_world_requested_cap() -> usize {
      })
  }
  
@@ -304,7 +542,7 @@ index ac58255..af28586 100644
  }
  
  fn next(worker: usize, steady: usize) -> Option<Arc<Pending>> {
-@@ -2054,7 +2110,7 @@ fn next(worker: usize, steady: usize) -> Option<Arc<Pending>> {
+@@ -2054,7 +2135,7 @@ fn next(worker: usize, steady: usize) -> Option<Arc<Pending>> {
      let cap = in_world_worker_cap();
      let req_cap = in_world_requested_cap();
      loop {
@@ -313,7 +551,7 @@ index ac58255..af28586 100644
              queue.done(worker);
              return None;
          }
-@@ -2308,7 +2364,9 @@ pub(crate) fn effective_compile_slots(max_threads: usize, headroom: Option<u64>)
+@@ -2308,7 +2389,9 @@ pub(crate) fn effective_compile_slots(max_threads: usize, headroom: Option<u64>)
  /// below-normal so stray compiles never preempt title render/audio threads.
  /// The blob writers follow it too (`super::blobs`).
  pub(super) fn bulk_building() -> bool {
@@ -324,7 +562,7 @@ index ac58255..af28586 100644
  }
  
  /// Keeps a pipeline worker (or a blob writer, `super::blobs`) at
-@@ -2569,7 +2627,7 @@ fn workers() -> bool {
+@@ -2569,7 +2652,7 @@ fn workers() -> bool {
                      let mut current_bulk = None;
                      sync_worker_priority(bulk_building(), &mut current_bulk);
                      loop {
@@ -333,7 +571,7 @@ index ac58255..af28586 100644
                              QUEUE.lock().unwrap_or_else(|e| e.into_inner()).done(i);
                              WORKERS.fetch_sub(1, Ordering::Relaxed);
                              return;
-@@ -2627,7 +2685,9 @@ fn say_drained() {
+@@ -2627,7 +2710,9 @@ fn say_drained() {
      use super::blobs::{LOADED, MADE};
      let peak = PEAK.swap(0, Ordering::Relaxed);
      if peak >= 10 {
@@ -344,7 +582,7 @@ index ac58255..af28586 100644
          tracing::debug!(
              made = MADE.load(Ordering::Relaxed),
              loaded = LOADED.load(Ordering::Relaxed),
-@@ -2987,10 +3047,11 @@ mod tests {
+@@ -2987,10 +3072,11 @@ mod tests {
          // 128 GB, 32-thread PC: 24 steady and 24 hold.
          assert_eq!(default_workers_for(32, Some(127)), 24);
          assert_eq!(hold_workers_for(32, Some(127)), 24);
@@ -361,10 +599,10 @@ index ac58255..af28586 100644
  
      #[test]
 diff --git a/crates/larp-gpu/src/pipeline/manifest.rs b/crates/larp-gpu/src/pipeline/manifest.rs
-index 815dc3e..118700c 100644
+index 815dc3e..d1b2f51 100644
 --- a/crates/larp-gpu/src/pipeline/manifest.rs
 +++ b/crates/larp-gpu/src/pipeline/manifest.rs
-@@ -146,9 +146,46 @@ const RUNTIME_ONLY: &[&str] = &[
+@@ -146,9 +146,47 @@ const RUNTIME_ONLY: &[&str] = &[
      "LARP_MMCSS_RELAY",
      "LARP_ALIAS_TILED",
      "LARP_LATEWARP_PATH",
@@ -372,6 +610,7 @@ index 815dc3e..118700c 100644
 +    // translated shader DXIL or host PSO blobs.
 +    "LARP_LAZY_PIPELINES",
 +    "LARP_LAZY_COMPUTE",
++    "LARP_LAZY_ASYNC_GEO",
 +    "LARP_SKIP_INTRO",
 +    "LARP_PIPELINE_WORKERS",
 +    "LARP_SHARPENING",
