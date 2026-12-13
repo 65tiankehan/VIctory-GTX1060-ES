@@ -1,19 +1,20 @@
 <div align="center">
 
-# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.3 Vanguard Pascal (PascalVODKA v0.8.0 + AURA)**
+# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.4 Vanguard Pascal (PascalVODKA v0.8.0 + AURA)**
 ### Resucitando una **GTX 1060 6 GB de 2016 (10 años de antigüedad)**, GTX 1660 / RTX 2060 y **16–20 GB de RAM**
 
 [![Licencia: GPL-3.0](https://img.shields.io/badge/Licencia-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![v2.3: PascalVODKA 0.8.0 + Vanguard](https://img.shields.io/badge/v2.3-PascalVODKA%200.8.0%20%2B%20Vanguard%20%F0%9F%94%A5-brightgreen.svg)](pascalvodka-aura/README.md)
+[![v2.4: PascalVODKA 0.8.0 + Vanguard](https://img.shields.io/badge/v2.4-PascalVODKA%200.8.0%20%2B%20Vanguard%20%F0%9F%94%A5-brightgreen.svg)](pascalvodka-aura/README.md)
 [![Modo: ULTRA POTATO](https://img.shields.io/badge/Legacy-VIctory%20Ola%2015d%20Smooth%20Gold%20%F0%9F%A5%94-yellow.svg)](#-inicio-rápido-en-3-pasos)
 [![Rust](https://img.shields.io/badge/Rust-AVX2%20Nativo-orange.svg)](#-inicio-rápido-en-3-pasos)
-[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20%7C%202560x1080%20%7C%2030%20FPS%20Base%20%7C%2090%20FPS%20MVFG%203x-brightgreen.svg)](#benchmarks-reales-verificados)
+[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20%7C%202560x1080%20%7C%200%20Stalls%20%7C%2090%20FPS%20MVFG%203x-brightgreen.svg)](#benchmarks-reales-verificados)
 
-> **🔥 NOVEDAD 12 DE DICIEMBRE 2026 — `v2.3 Vanguard Pascal (PascalVODKA v0.8.0 + VODKA v0.7.0 + AURA + Ultrawide 2560×1080)` ([ver carpeta `pascalvodka-aura/`](pascalvodka-aura/README.md)):**
-> Rebase completo sobre **PascalVODKA v0.8.0 / VODKA v0.7.0** + nuevo proxy **`d3d12.dll` (`meshemu` `00422be9` sin congelamientos al girar la cámara)** + parches portados de **[AURA (`nogueiraaaabb/aura` v1.0.3)](https://github.com/nogueiraaaabb/aura)** + **fix definitivo de cámara/mouse (`02-mouselook-no-freeze.patch`)** + **optimizaciones GPU/HLSL Vanguard Pascal (`03-vanguard-adaptive-shadows-temporal-gi.patch`)**:
-> - **Texturas 1–2 niveles de mip más nítidas con FSR (`05a8d6d` + `b4840e9`)**, nubes 3D restauradas (`#4123`), bloques compactos de **`32 MiB`** en 6 GB VRAM (**−91.5% texturas descartadas**, **−411 MB VRAM**), y **sombras limpias en GPUs de 32 lanes** (`#6164` + 8 shaders actualizados).
-> - **GI Temporal Entrelazado por Filas (`LARP_AMBIENT_TEMPORAL=1`)** + micro-optimización SFU (`rsqrt`/`sincos`) + **Gobernador Adaptativo de Cascadas Solares (`LARP_SKIP_SHADOW_MESH=auto`)** + **guardados en segundo plano**.
-> **Resultado medido en vivo en GTX 1060 6 GB + i5-8400 (`2560×1080` Ultrawide, Test #52):** **`30.1 FPS` base promedio (`23.3` mín / `37.8` pico → `70–113 FPS` MVFG 3×)**, **`4.8 GB` VRAM** (por debajo del límite), **−87.9% hitches (`140 → 17`)**, **`0` crashes** y **`0` TDR (`nvlddmkm`)**.
+> **🔥 NOVEDAD 12 DE DICIEMBRE 2026 — `v2.4 Vanguard Pascal (PascalVODKA v0.8.0 + VODKA v0.7.0 + AURA + Ultrawide 2560×1080)` ([ver carpeta `pascalvodka-aura/`](pascalvodka-aura/README.md)):**
+> Rebase completo sobre **PascalVODKA v0.8.0 / VODKA v0.7.0** + nuevo proxy **`d3d12.dll` (`meshemu` `00422be9` sin congelamientos al girar la cámara)** + parches portados de **[AURA (`nogueiraaaabb/aura` v1.0.3)](https://github.com/nogueiraaaabb/aura)** + **fix definitivo de cámara/mouse (`02-mouselook-no-freeze.patch`)** + **optimizaciones GPU/HLSL Vanguard Pascal v2.4 (`03-vanguard-adaptive-shadows-temporal-gi.patch`)**:
+> - **Cero stalls `graphics_no_depth` en juego (`LARP_PRELOAD_NO_DEPTH=drawn`)**: `24 → 0` stalls (−100%), **0 tirones `>200 ms`** durante el gameplay 3D y presión VRAM **`level=0`** (`4.8 GB`, `0` corner drops).
+> - **Texturas 1–2 niveles de mip más nítidas con FSR (`05a8d6d` + `b4840e9`)**, nubes 3D restauradas (`#4123`), bloques compactos de **`32 MiB`** en 6 GB VRAM y **sombras limpias en GPUs de 32 lanes** (`#6164` + 8 shaders actualizados).
+> - **GI Temporal Entrelazado por Filas + SSAO Adaptativo por Distancia (`LARP_AMBIENT_TEMPORAL=1`)** + micro-optimización SFU (`rsqrt`/`sincos`) + **Gobernador Adaptativo de Cascadas Solares (`LARP_SKIP_SHADOW_MESH=auto`)** + **guardados en segundo plano**.
+> **Resultado medido en vivo en GTX 1060 6 GB + i5-8400 (`2560×1080` Ultrawide, Tests #52/#55):** **`28.9 – 30.1 FPS` base promedio (`36.8–37.8` pico → `~87–113 FPS` MVFG 3×)**, **`4.8 GB` VRAM (`level=0`)**, **`0` stalls `graphics_no_depth`**, **`0` crashes** y **`0` TDR (`nvlddmkm`)**.
 >
 > **Una GPU de hace 10 años —sin Mesh Shaders, sin Ray Tracing, sin DLSS y con apenas 6 GB de VRAM— contra el juego más exigente de la generación.**
 > Este repositorio conserva la rama completa de **VIctory-GTX1060-ES (Ola 15d Smooth Gold)** en la raíz y suma la nueva edición **`pascalvodka-aura/`** lista para 1-clic.

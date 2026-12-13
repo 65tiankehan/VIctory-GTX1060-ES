@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6GB) - Grilla Exacta 20x3=60 FPS (AURA Even Pacing)
+title PascalVODKA v0.8.0 Vanguard v2.4 (GTX 1060 6GB) - Grilla Exacta 20x3=60 FPS (AURA Even Pacing)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -78,12 +78,12 @@ set "LARP_PIPELINE_WORKERS=6"
 set "LARP_PRELOAD_THREADS=6"
 if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
 set "LARP_LAZY_PIPELINES=1"
-set "LARP_PRELOAD_NO_DEPTH=off"
+set "LARP_PRELOAD_NO_DEPTH=drawn"
 set "LARP_HITCH_MS=70"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.0 Vanguard v2.3 (GTX 1060 6 GB) - 720p FSR 0.67 + AURA Paced 20x3=60 FPS
+echo   PascalVODKA v0.8.0 Vanguard v2.4 (GTX 1060 6 GB) - 720p FSR 0.67 + AURA Paced 20x3=60 FPS
 echo   Controles: F9 = HUD FPS/VRAM / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra P.
 echo ============================================================================
 echo.

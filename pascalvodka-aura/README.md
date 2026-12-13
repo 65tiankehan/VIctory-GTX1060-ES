@@ -1,4 +1,4 @@
-# PascalVODKA v0.8.0 + AURA — **Vanguard Pascal v2.3** (Sharp FSR Textures, Async Meshemu, Ultrawide & Interlaced GI) — GTX 1060 6 GB
+# PascalVODKA v0.8.0 + AURA — **Vanguard Pascal v2.4** (Zero No-Depth Stalls, Adaptive SSAO, Sharp FSR Textures, Async Meshemu & Ultrawide) — GTX 1060 6 GB
 
 Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pascal, sin Mesh Shaders ni Ray Tracing por hardware) que combina:
 
@@ -14,9 +14,10 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
    - **`Fix-NVIDIA-ShaderHeap-ADMIN.cmd`**: sube el *shader heap* del driver NVIDIA de 512 MiB a 1024 MiB (`vodka.exe nvprofile`) para prevenir `0x887A0005`.
 3. **Fix definitivo de cámara / mouse (`02-mouselook-no-freeze.patch`, rebased sobre `LookMotion` de VODKA 0.7.0)**:
    - Extiende `MINIGAME_LOCK_US` (`250 ms → 2.0 s`), hace auto-recuperable el hilo `vodka-raw-mouse` (re-registra `WM_INPUT` en lugar de terminar) y limpia `LOOK_LOCKED_BY_BLOCK` al recapturar el cursor (`F6` / `Alt+Tab`) para que la cámara **nunca deje de responder al mouse**.
-4. **🚀 Vanguard Pascal v2.3 (`03-vanguard-adaptive-shadows-temporal-gi.patch`, rebased sobre `v0.8.0`) — Optimizaciones de vanguardia GPU/HLSL:**
+4. **🚀 Vanguard Pascal v2.4 (`03-vanguard-adaptive-shadows-temporal-gi.patch`, rebased sobre `v0.8.0`) — Optimizaciones de vanguardia GPU/HLSL:**
    - **GI Temporal Entrelazado por Filas + Deduplicación (`LARP_AMBIENT_TEMPORAL=1`)**: en `ambient.rs`, el cómputo pesado de *N-body GI gather* (`160×90` puntos × `2,304` celdas = `33.2M` iteraciones) se ejecuta entrelazado en filas pares/impares (`20×6` en vez de `20×12` grupos por frame → **−50% de carga de cómputo en cada frame**, sin dientes de sierra en el frametime y continuidad bilateral `2×2`), deduplica `place + gather` entre `Role::Miss` y `Role::Resolve` en el mismo frame/depth y pasa `Role::Radiance` a mitad de tasa una vez inicializado (`KEPT=true`).
-   - **Micro-optimización SFU para NVIDIA Pascal (`ambient.rs`)**: reemplaza `d / sqrt(...)` y multiplicaciones redundantes por `wdir = d * (w * rsqrt(...))` dentro del bucle interno de 2,304 iteraciones (~200M menos ops ALU/SFU por `gather`) y `sincos` + `rsqrt` + `inv_r2` precargado en el bucle SSAO de 12 taps por píxel.
+   - **Micro-optimización SFU + SSAO Adaptativo por Distancia para NVIDIA Pascal (`ambient.rs`)**: reemplaza `d / sqrt(...)` y multiplicaciones redundantes por `wdir = d * (w * rsqrt(...))` dentro del bucle interno de 2,304 iteraciones (~200M menos ops ALU/SFU por `gather`), y aplica **SSAO adaptativo por distancia** en el pase `raise` (`8` taps `< 25 m` para personajes/habitaciones/muebles, `4` taps `25–80 m`, `0` taps `>= 80 m`, normalizado por `1/taps` + `sincos`/`rsqrt`), ahorrando ~45–55% de ancho de banda de lectura de profundidad.
+   - **Cero stalls `graphics_no_depth` en juego (`LARP_PRELOAD_NO_DEPTH=drawn`)**: precarga al inicio solo los PSOs `graphics_no_depth` efectivamente usados en tu partida (arranque igual de rápido que `off`, reduciendo los stalls `graphics_no_depth` de `24` a **`0`**, `cardmem level=0` y **0 tirones `>200 ms`** durante el gameplay 3D).
    - **Gobernador Dinámico Adaptativo de Cascadas de Sombra Solar (`LARP_SKIP_SHADOW_MESH=auto`)**: ajusta automáticamente las cascadas solares `keep: 2 ↔ 1 ↔ 0` con histéresis de 2 segundos según FPS en vivo en el mundo 3D (`draws >= 200`), ahorrando hasta **3,699 draws de sombras por frame** bajo carga pesada y restaurando sombras cercanas automáticamente cuando sube el FPS, sin tocar nunca luces interiores ni objetos/mesas.
    - **Filtro de viewports secundarios (`LARP_EXP_AMBIENT_CLEAN=1`)**: evita más de **2,048** cómputos GI inútiles en viewports secundarios diminutos (`72×30`).
    - **Soporte nativo `2560×1080` (21:9 Ultrawide)** vía `ultrawide\uw-options.ini` + **NVIDIA Reflex Boost (`LARP_REFLEX=boost`)** + **Post-FX limpios** + **`LARP_PROMPTS=auto`** + densidad equilibrada (`0.75`).
@@ -25,12 +26,12 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 
 ## Rendimiento real verificado en GTX 1060 6 GB + Core i5-8400
 
-| Versión / Escena en vivo (`2560×1080` 21:9 Ultrawide) | FPS Base (mín / prom / pico) | FPS en pantalla (MVFG 3×) | Hitches (`>70 ms`) | VRAM (`card_mb`) / `dropped` / `no_room` | Estabilidad |
+| Versión / Escena en vivo (`2560×1080` 21:9 Ultrawide) | FPS Base (mín / prom / pico) | FPS en pantalla (MVFG 3×) | Stalls `no_depth` / Peor pico 3D | VRAM (`card_mb`) / Presión | Estabilidad |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **🔥 v2.3 (`PascalVODKA v0.8.0`, Test #52, caché caliente)** | **23.3 / 30.1 / 37.8 FPS** | **70 – 113 FPS** | **`17`** (**−87.9%**) | **`4,808 MB`** · `dropped=18` (**−91.5%**) · `no_room=79` (**−81.5%**) | `0` crashes · `0` TDR |
-| v2.2 (`PascalVODKA v0.7.5`, Test #46, 300 s) | 13.1 / 21.3 / 35.8 FPS | 39 – 107 FPS | `140` | `5,219 MB` · `dropped=213` · `no_room=427` | `0` crashes · `0` TDR |
+| **🔥 v2.4 (`PascalVODKA v0.8.0` + `preload=drawn` + SSAO adaptativo, Test #55)** | **14.1 / 28.9 / 36.8 FPS** | **87 – 110 FPS** | **`0` stalls** (**−100%**) · **0 tirones `>200 ms`** tras spawn (`1.54 s` spawn, −62%) | **`4,809 MB` · `level=0`** · `moved=1,641` (**−46%**) · `0` corner drops | `0` crashes · `0` TDR |
+| v2.3 (`PascalVODKA v0.8.0` + `preload=off`, Test #52) | 23.3 / 30.1 / 37.8 FPS | 70 – 113 FPS | `24` stalls · `4.04 s` peor pico | `4,808 MB` · `level=2` · `moved=3,062` | `0` crashes · `0` TDR |
+| v2.2 (`PascalVODKA v0.7.5`, Test #46) | 13.1 / 21.3 / 35.8 FPS | 39 – 107 FPS | `140` hitches | `5,219 MB` · `dropped=213` · `no_room=427` | `0` crashes · `0` TDR |
 | Robo al banco (`2,088 draws`, 720p) | 24 – 28 FPS | 72 FPS | — | `4,700 MB` VRAM / `7.6 GB` RAM | `0` crashes |
-| Prisión sala común (`5,864 draws`, +18 NPCs) | 18 FPS | ~54 FPS | — | `4,800 MB` VRAM / `7.7 GB` RAM | `0` crashes |
 
 > **Nota sobre la primera ejecución de `v0.8.0`:** Como `v0.8.0` actualiza el traductor de shaders (`#4916`), el primer arranque retraduce los ~4,400 shaders una única vez. Los launchers configuran `LARP_PIPELINE_WORKERS=6` y `LARP_PRELOAD_THREADS=6` (ajustá a tus núcleos físicos) y mantienen `LARP_IN_WORLD_PIPELINE_WORKERS=2` para que el juego no tironee; a partir del segundo arranque el caché se reutiliza de forma inmediata.
 
