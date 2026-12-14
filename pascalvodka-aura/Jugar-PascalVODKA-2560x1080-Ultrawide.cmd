@@ -89,7 +89,8 @@ set "LARP_INFLATE_CACHE_MB=1024"
 set "LARP_DSTORAGE_WORKERS=6"
 set "LARP_DSTORAGE_STAGING_MB=128"
 set "LARP_DSTORAGE_CACHE_ZLIB=1"
-set "LARP_DSTORAGE_CACHE_GB=32"
+set "LARP_DSTORAGE_CACHE_GB=48"
+set "LARP_KEPT_MIPS_MB=96"
 set "LARP_THIN_LARGEST_FIRST=1"
 rem Si el juego esta en HDD mecanico, cambia a LARP_DSTORAGE_CACHE_ALL=1 para cachear tambien lecturas Plain:
 rem set "LARP_DSTORAGE_CACHE_ALL=1"
@@ -119,5 +120,6 @@ echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
 echo.
 
-"%ROOT%vodka.exe" run "%GAME_EXE%" --execute --console series-s
+rem --card-budget 4850 reserva ~400 MB de colchon VRAM anti-TDR (0x887A0006) en sesiones largas de 6 GB
+"%ROOT%vodka.exe" run "%GAME_EXE%" --execute --console series-s --card-budget 4850
 exit /b %ERRORLEVEL%
