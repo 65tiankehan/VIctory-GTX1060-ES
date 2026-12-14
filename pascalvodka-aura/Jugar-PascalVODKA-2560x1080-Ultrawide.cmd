@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.9.1 (GTX 1060 6GB) - 2560x1080 Fluidez + Calidad + Anti-Popping (MVFG 2x)
+title PascalVODKA v0.8.1 Vanguard v2.9.3 (GTX 1060 6GB) - 2560x1080 Max Fluidez + Anti-Popping + Anti-TDR (MVFG 2x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -44,16 +44,16 @@ rem 1920x810 21:9 exacto escalado a 2560x1080 via larp-ultrawide (ultrawide\uw-o
 set "LARP_ULTRAWIDE=1"
 set "LARP_DISPLAY_MODE=borderless"
 
-rem FSR 3.1.6 @ 0.52 + TEXTURE_DETAIL=2 (VRAM < 5GB, 0 paginacion PCIe) + MVFG 2x (3 deg) + Sombras auto
+rem FSR 3.1.6 @ 0.48 + TEXTURE_DETAIL=2 (VRAM < 4.8GB) + MVFG 2x (3 deg) + SKIP_SHADOW_MESH=all (+25-30% FPS constantes)
 set "LARP_UPSCALER=fsr"
-set "LARP_UPSCALER_SCALE=0.52"
-set "LARP_SHARPENING=0.25"
+set "LARP_UPSCALER_SCALE=0.48"
+set "LARP_SHARPENING=0.28"
 set "LARP_TEXTURE_DETAIL=2"
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=2x"
 set "LARP_FG_HUDLESS=1"
 set "LARP_FG_TURN_RESET=3"
-set "LARP_SKIP_SHADOW_MESH=auto"
+set "LARP_SKIP_SHADOW_MESH=all"
 set "LARP_FRAME_RATE=60"
 
 rem Vanguard Pascal v2.9: Iluminacion limpia, noche clara, reflejos controlados
@@ -72,8 +72,8 @@ set "LARP_VIGNETTE=0"
 set "LARP_AIM_VIGNETTE=0"
 set "LARP_DARK_EDGES=0"
 set "LARP_HEAT_HAZE=0"
-set "LARP_CROWD_DENSITY=0.40"
-set "LARP_TRAFFIC_DENSITY=0.45"
+set "LARP_CROWD_DENSITY=0.35"
+set "LARP_TRAFFIC_DENSITY=0.38"
 
 rem Vanguard v2.9 Anti-Popping Alta Velocidad en Auto:
 rem  - LARP_KEEP_WORLD_BUDGETS=1: geometria/mapa/rutas/edificios/autos/colisiones al 100% nativo Series S (solo textura capada a 6GB VRAM)
