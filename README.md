@@ -1,22 +1,23 @@
 ﻿<div align="center">
 
-# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.7 Vanguard Pascal Ultra Fast-Load (PascalVODKA v0.8.1 + AURA)**
+# 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.9 Vanguard Pascal Anti-Popping & Ultra Fast-Load (PascalVODKA v0.8.1 + AURA)**
 ### Resucitando una **GTX 1060 6 GB de 2016 (10 años de antigüedad)**, GTX 1660 / RTX 2060 y **16–20 GB de RAM**
 
 [![Licencia: GPL-3.0](https://img.shields.io/badge/Licencia-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![v2.7: PascalVODKA 0.8.1 + Vanguard](https://img.shields.io/badge/v2.7-Ultra%20Fast--Load%20%2D66%25%20%7C%201m14s%20NVMe%20%F0%9F%94%A5-brightgreen.svg)](pascalvodka-aura/README.md)
+[![v2.9: PascalVODKA 0.8.1 + Vanguard](https://img.shields.io/badge/v2.9-Anti--Popping%20%2B%20Fast--Load%20NVMe%20%F0%9F%94%A5-brightgreen.svg)](pascalvodka-aura/README.md)
 [![Modo: ULTRA POTATO](https://img.shields.io/badge/Legacy-VIctory%20Ola%2015d%20Smooth%20Gold%20%F0%9F%A5%94-yellow.svg)](#-inicio-rápido-en-3-pasos)
 [![Rust](https://img.shields.io/badge/Rust-AVX2%20Nativo-orange.svg)](#-inicio-rápido-en-3-pasos)
-[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20%7C%202560x1080%20%7C%20Carga%201m14s%20NVMe-brightgreen.svg)](#benchmarks-reales-verificados)
+[![GTX 1060 6GB](https://img.shields.io/badge/Verificado-GTX%201060%206GB%20%7C%202560x1080%20%7C%20Anti--Popping%20v2.9-brightgreen.svg)](#benchmarks-reales-verificados)
 
-> **🔥 NOVEDAD 13 DE DICIEMBRE 2026 — `v2.7 Vanguard Pascal Ultra Fast-Load (PascalVODKA v0.8.1 + Carga −66% en NVMe: 3m 38s → 1m 14s + Noche Clara + Anti-Ghosting TAAU/MVFG 2x)` ([ver carpeta `pascalvodka-aura/`](pascalvodka-aura/README.md)):**
-> Parche actualizado **`05-vanguard-fast-load-and-stability.patch`** sobre **PascalVODKA v0.8.1** (`38f857f`), verificado en vivo sobre GTX 1060 6 GB + Core i5-8400 + SSD NVMe PCIe (`2560×1080` con capturas lossless):
-> - **⚡ Carga total de Arranque → Mundo 3D Completo reducida de `218.0 s` (`3m 38s`) a `74.3 s` (`1m 14s`) — `−143.7 s` (`−66%` / `2.93×` más rápido)** con **`0` objetos faltantes (`0 without a host pipeline`)**:
->   - **Menú Principal en `18.9 s`** (antes `80.6 s` → **`4.3×` más rápido**) y **Render Phases → Mundo 3D en `11.3 s`** (antes `47.4 s` → **`4.2×` más rápido**).
->   - **Precarga Selectiva de Shaders Compute (`LARP_LAZY_COMPUTE=1` + `dispatched-compute.txt`)**: evita precargar `~1,800` compute PSOs nunca despachados (de `2,677` totales solo se usan `~875`).
->   - **Optimizaciones `v2.7`**: omite 81,487 serializaciones innecesarias de `created::note()` en modo lazy (`create_stream` acumulado: solo `2.67 s`), `load_disk_text_only()` evita leer/hashear `249 MB` de `.bin` al guardar listas de texto, `shed_dxil_async()` en hilo `BELOW_NORMAL` tras `WORLD_LOADED` (elimina bloqueo de `1,339 ms` y mantiene DXIL caliente en RAM entre Menú y Continuar), 6 núcleos activos hasta mundo cargado (`leaves()` + `bulk_building()` + `HOLD >= 500`), `warm-manifest-v1.bin` activo en modo lazy y `LARP_DRIVER_CACHE_TRIM=0`.
->   - **`18.4–22.6 ms` GPU** en Cayos de Leonida (`2560×1080`), pacing mediano **`1.9 ms`**, **`0` drops de PSO, `0` crashes, `0` TDRs**.
-> - **Incluye todo `v2.5.1`**: Noche clara (`night=0.28`), colores naturales (`neutral=1.2`, `knee=1.5`, `calm=0.70`), reflejos limpios (`raymiss=1`, `specular=0.14`, `air=1.5`, `LARP_AMBIENT_SPECULAR_BOUND=1`, `AF 8×`), anti-ghosting `MVFG 2×` (`TURN_RESET=4°`) + perfil **TAAU Nativo Cero Ghosting** (`LARP_UPSCALER=off` + `LARP_RENDER_SCALE=0.50`), caché opcional HDD→NVMe (`04-vanguard-hdd-nvme-streaming.patch`), GI sin bandas + SSAO adaptativo + sombras adaptativas (`03-vanguard`), fix de mouse (`02-mouselook`) y `pace.rs` + `DYN_LOD` (`01-aura`).
+> **🔥 NOVEDAD 13 DE DICIEMBRE 2026 — `v2.9 Vanguard Pascal Anti-Popping Alta Velocidad + Calidad 21:9 + Carga ~1m NVMe (PascalVODKA v0.8.1 + 6 Parches)` ([ver carpeta `pascalvodka-aura/`](pascalvodka-aura/README.md)):**
+> Nuevo parche **`06-vanguard-anti-popin-streaming.patch`** + **`04-vanguard-hdd-nvme-streaming.patch`** actualizados sobre **PascalVODKA v0.8.1** (`38f857f`), verificados en vivo sobre GTX 1060 6 GB + Core i5-8400 + SSD NVMe PCIe (`1920×810 → 2560×1080` 21:9):
+> - **🏎️ Overhaul Anti-Popping al Conducir Rápido (`v2.9`)**:
+>   - **`LARP_KEEP_WORLD_BUDGETS=1` (`pager.rs`)**: mantiene las categorías `1..9` de mundo/geometría/rutas/edificios/autos/colisiones al **100% nativo de Xbox Series S (`417 MB` en RAM)** mientras protege la VRAM de 6 GB escalando solo la categoría `0` (Texturas: `1,029 → 453.7 MB`).
+>   - **Dual-Tier 6-Core Decompression + Staging `4×` (`dstorage.rs`)**: `LARP_DSTORAGE_STAGING_MB=128` (`32 → 128 MiB`) + `LARP_DSTORAGE_WORKERS=6` (**3 `NORMAL` + 3 `BELOW_NORMAL` burst** para `2×` descompresión sin robar CPU al render en 6C/6T).
+>   - **Caché ZLIB Persistente en NVMe + 1 GB RAM (`store.rs` + `inflate_cache.rs`)**: `LARP_DSTORAGE_CACHE_ZLIB=1` + `LARP_INFLATE_CACHE_MB=1024` (`96,427` chunks / `7.9 GB` en NVMe con `bad_records=0`, `0%` descompresión CPU al revisitar zonas).
+>   - **Upstream `larpcity/larp` #3700 + #6555**: rechazo `300×` más rápido en heaps D3D12MA llenos + lecturas AVX2 `MOVNTDQA` de mips en upload write-combined, junto a `LARP_ARENA_KEEP=512`, `maxTexUpgradesPerFrame=32`, `LARP_IN_WORLD_PIPELINE_WORKERS=3` y LOD `1.00` fijo.
+>   - **Verificado en vivo en mundo abierto exterior (`~5,650 draws/frame` en movimiento)**: picos máximos de frame **`504.2 ms → 99.6 ms` (`5×`)**, jitter cuadro a cuadro **`437.1 ms → 4.3–6.2 ms` (`70×`)**, **`0` crashes, `0` TDRs, `0` PSOs dropeados**.
+> - **⚡ Incluye `v2.7–v2.8`**: carga **3m 38s → ~1m** en NVMe (`05-vanguard-fast-load-and-stability.patch`), calidad 21:9 nítida (`1920×810 → 2560×1080`, `FSR 0.62`, `TEXTURE_DETAIL=1`, `SKIP_SHADOW_MESH=keep=1`), noche clara (`night=0.28`), colores naturales, anti-ghosting `MVFG 2×` (`TURN_RESET=3°`) + perfil TAAU Nativo, fix de mouse (`02-mouselook`) y `pace.rs` (`01-aura`).
 >
 > **Una GPU de hace 10 años —sin Mesh Shaders, sin Ray Tracing, sin DLSS y con apenas 6 GB de VRAM— contra el juego más exigente de la generación.**
 > Este repositorio conserva la rama completa de **VIctory-GTX1060-ES (Ola 15d Smooth Gold)** en la raíz y suma la nueva edición **`pascalvodka-aura/`** lista para 1-clic.

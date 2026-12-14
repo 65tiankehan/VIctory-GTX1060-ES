@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PascalVODKA v0.8.1 Vanguard v2.8 (GTX 1060 6GB) - 2560x1080 Anti-Ghosting (MVFG 2x)
+title PascalVODKA v0.8.1 Vanguard v2.9 (GTX 1060 6GB) - 2560x1080 Anti-Popping + Anti-Ghosting (MVFG 2x)
 
 set "ROOT=%~dp0"
 set "GAME=%~1"
@@ -39,11 +39,12 @@ if exist "%ROOT%fsr\amd_fidelityfx_loader_dx12.dll" set "LARP_FSR_PATH=%ROOT%fsr
 
 rem Windows 11 24H2/25H2: runtime nativo D3D12Core mas rapido en Pascal (en Win10 cambiar a 1)
 set "LARP_AGILITY=0"
-rem 2560x1080 21:9 Ultrawide nativo via larp-ultrawide (ultrawide\uw-options.ini)
+
+rem 1920x810 21:9 exacto escalado a 2560x1080 via larp-ultrawide (ultrawide\uw-options.ini)
 set "LARP_ULTRAWIDE=1"
 set "LARP_DISPLAY_MODE=borderless"
 
-rem FSR 3.1.6 @ 0.46 + MVFG 2x (60% menos ghosting que 3x, turn reset 4 deg)
+rem FSR 3.1.6 @ 0.62 + MVFG 2x (reseteo estricto 3 deg anti-ghosting) + Sombras reales keep=1
 set "LARP_UPSCALER=fsr"
 set "LARP_UPSCALER_SCALE=0.62"
 set "LARP_SHARPENING=0.22"
@@ -54,7 +55,8 @@ set "LARP_FG_HUDLESS=1"
 set "LARP_FG_TURN_RESET=3"
 set "LARP_SKIP_SHADOW_MESH=keep=1"
 set "LARP_FRAME_RATE=60"
-rem Vanguard Pascal v2.5 (PascalVODKA v0.8.1 + Anti-Ghosting + Noche Clara + Streaming Rapido)
+
+rem Vanguard Pascal v2.9: Iluminacion limpia, noche clara, reflejos controlados
 set "LARP_AMBIENT_TEMPORAL=1"
 set "LARP_EXP_AMBIENT_CLEAN=1"
 set "LARP_AMBIENT_SPECULAR_BOUND=1"
@@ -73,14 +75,24 @@ set "LARP_HEAT_HAZE=0"
 set "LARP_CROWD_DENSITY=0.55"
 set "LARP_TRAFFIC_DENSITY=0.55"
 
-rem AURA Even Pacing + Anti-Pop-In LOD + Streaming Boost (si el juego sigue en HDD, descomenta LARP_DSTORAGE_CACHE_ALL=1)
+rem Vanguard v2.9 Anti-Popping Alta Velocidad en Auto:
+rem  - LARP_KEEP_WORLD_BUDGETS=1: geometria/mapa/rutas/edificios/autos/colisiones al 100% nativo Series S (solo textura capada a 6GB VRAM)
+rem  - LARP_ARENA_KEEP=512: 512MB comprometidos en RAM (elimina stalls de VirtualAlloc al conducir rapido)
+rem  - LARP_DSTORAGE_WORKERS=6: 3 NORMAL + 3 BELOW_NORMAL burst (2x descompresion sin robar CPU al render)
+rem  - LARP_DSTORAGE_STAGING_MB=128: 4x buffer en vuelo para rafagas RPF
+rem  - LARP_DSTORAGE_CACHE_ZLIB=1 + LARP_INFLATE_CACHE_MB=1024: cache ZLIB en RAM (1GB) + NVMe (32GB)
+rem  - Sin LARP_DYN_LOD: LOD fijo 1.00 (elimina oscilaciones y popping de edificios/arboles)
 set "LARP_EVEN_PACING=1"
-set "LARP_DYN_LOD=16,22,0.88,1.00"
-set "LARP_INFLATE_CACHE_MB=512"
-set "LARP_DSTORAGE_WORKERS=3"
+set "LARP_KEEP_WORLD_BUDGETS=1"
+set "LARP_ARENA_KEEP=512"
+set "LARP_INFLATE_CACHE_MB=1024"
+set "LARP_DSTORAGE_WORKERS=6"
+set "LARP_DSTORAGE_STAGING_MB=128"
+set "LARP_DSTORAGE_CACHE_ZLIB=1"
+set "LARP_DSTORAGE_CACHE_GB=32"
 set "LARP_THIN_LARGEST_FIRST=1"
+rem Si el juego esta en HDD mecanico, cambia a LARP_DSTORAGE_CACHE_ALL=1 para cachear tambien lecturas Plain:
 rem set "LARP_DSTORAGE_CACHE_ALL=1"
-rem set "LARP_DSTORAGE_CACHE_GB=64"
 
 rem Iluminacion natural, noche clara (night=0.28) y reflejos limpios (ambient-live.txt)
 set "LARP_AMBIENT=0.8"
@@ -88,21 +100,21 @@ set "LARP_AMBIENT_ASIDE=1"
 if exist "%ROOT%ambient-live.txt" set "LARP_AMBIENT_LIVE=%ROOT%ambient-live.txt"
 set "LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0"
 
-rem Arranque rapido + 3 workers en mundo abierto (sin perder muebles/objetos)
+rem Arranque ultra-rapido NVMe + 3 workers PSO en mundo abierto (carga rapida al cambiar de zona)
 set "LARP_SKIP_INTRO=1"
 set "LARP_PIPELINE_WORKERS=6"
 set "LARP_PRELOAD_THREADS=6"
-if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=2"
+if not defined LARP_IN_WORLD_PIPELINE_WORKERS set "LARP_IN_WORLD_PIPELINE_WORKERS=3"
 set "LARP_LAZY_PIPELINES=1"
 set "LARP_LAZY_COMPUTE=1"
 set "LARP_DRIVER_CACHE_TRIM=0"
 set "LARP_PRELOAD_NO_DEPTH=drawn"
-set "LARP_HITCH_MS=70"
+set "LARP_HITCH_MS=140"
 
 echo.
 echo ============================================================================
-echo   PascalVODKA v0.8.1 Vanguard v2.8 (GTX 1060 6 GB) - 2560x1080 ANTI-GHOSTING
-echo   1920x810->2560x1080 21:9 FSR 0.62 + LOD 1.0 + Sombras + MVFG 2x + Noche Clara + Colores Naturales
+echo   PascalVODKA v0.8.1 Vanguard v2.9 (GTX 1060 6 GB) - ANTI-POPPING + 21:9
+echo   1920x810->2560x1080 FSR 0.62 + World Budgets 100%% + 6 Workers + ZLIB NVMe + MVFG 2x
 echo   Controles: F9 = HUD / F10 = Menu Graficos / F6 = Mouse / F7 = 1ra Persona
 echo ============================================================================
 echo.

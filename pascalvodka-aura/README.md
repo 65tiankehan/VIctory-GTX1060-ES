@@ -1,4 +1,4 @@
-﻿# PascalVODKA v0.8.1 + AURA — **Vanguard Pascal v2.7** (Carga Ultra-Rápida `1m 14s` / `−66%` en NVMe, Noche Clara, Colores Naturales, Anti-Ghosting TAAU/MVFG 2x) — GTX 1060 6 GB
+﻿# PascalVODKA v0.8.1 + AURA — **Vanguard Pascal v2.9** (Overhaul Anti-Popping a Alta Velocidad en Auto + Calidad 21:9 + Carga Ultra-Rápida `~1m` en NVMe) — GTX 1060 6 GB
 
 Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pascal, sin Mesh Shaders ni Ray Tracing por hardware) que combina:
 
@@ -9,7 +9,14 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
    - **`pace.rs` (`LARP_PACE_FPS` + `LARP_EVEN_PACING=1`)** + **`LARP_DYN_LOD` Full-Props (`apply_lod_scale_only`)** (`0.78–0.98` para eliminar pop-in al conducir rápido sin ocultar nunca mesas ni muebles) + **`Fix-NVIDIA-ShaderHeap-ADMIN.cmd`** (`1024 MiB`).
 3. **Fix definitivo de cámara / mouse (`02-mouselook-no-freeze.patch`, rebased sobre `v0.8.1`)**:
    - Extiende `MINIGAME_LOCK_US` (`250 ms → 2.0 s`), hace auto-recuperable el hilo `vodka-raw-mouse` y limpia `LOOK_LOCKED_BY_BLOCK` al recapturar el cursor (`F6` / `Alt+Tab`) para que la cámara nunca se trabe.
-4. **🚀 Vanguard Pascal v2.5.1 → v2.7 Ultra Fast-Load (`03-vanguard-adaptive-shadows-temporal-gi.patch` + `04-vanguard-hdd-nvme-streaming.patch` + `05-vanguard-fast-load-and-stability.patch`, rebased sobre `v0.8.1`)**:
+4. **🚀 Vanguard Pascal v2.5.1 → v2.9 Anti-Popping Alta Velocidad + Ultra Fast-Load (`03`..`06`, rebased sobre `v0.8.1`)**:
+   - **🏎️ Overhaul Anti-Popping a Alta Velocidad en Auto `v2.9` (`04-vanguard-hdd-nvme-streaming.patch` + `06-vanguard-anti-popin-streaming.patch`)**:
+     - **`LARP_KEEP_WORLD_BUDGETS=1` (`pager.rs`)**: en GPUs de 6 GB, `scale_categories()` recortaba al `44%` las **10** categorías de streaming, ahorrando apenas `233 MB` de RAM mientras asfixiaba el streaming de edificios, rutas, puentes, árboles, autos y colisiones (`417 MB → 184 MB`). Ahora solo escala la categoría `0` (Texturas en VRAM: `1,029 → 453.7 MB`) y mantiene las **categorías `1..9` al 100% nativo de Xbox Series S (`96, 100, 80, 100, 16, 8, 16, 1 MB`)**.
+     - **Descompresión Dual-Tier 6-Core + Staging `4×` (`dstorage.rs`)**: `LARP_DSTORAGE_STAGING_MB=128` cuadruplica el buffer en vuelo (`32 → 128 MiB`) para ráfagas de `.rpf` al manejar rápido; `LARP_DSTORAGE_WORKERS=6` corre los primeros **3 workers a prioridad `NORMAL`** (streaming base/audio garantizado) y los **3 workers burst adicionales a `BELOW_NORMAL`** (`2×` throughput de descompresión sin robar CPU a los hilos de render en CPUs 6C/6T).
+     - **Caché ZLIB Persistente en NVMe + 1 GB RAM (`dstorage/store.rs` + `inflate_cache.rs`)**: `LARP_DSTORAGE_CACHE_ZLIB=1` + `LARP_INFLATE_CACHE_MB=1024` persiste paquetes ZLIB de mapa/geometría/rutas en el `data.bin` NVMe (`96,427` entradas / `7.9 GB` verificadas con `bad_records=0`) sin duplicar lecturas `Plain` sin compresión; al volver a pasar por cualquier ruta o distrito, se sirve directo desde RAM/NVMe con **0% descompresión CPU**.
+     - **Fixes Upstream `larpcity/larp` portados en `06`**: **#3700** (`D3D12MemAlloc.cpp`: rechazo `300×` más rápido en heaps llenos de VRAM al colocar texturas en 6 GB) y **#6555** (`mips.rs`: lecturas AVX2 `MOVNTDQA` `_mm256_stream_load_si256` en memoria upload write-combined).
+     - **Ajuste de streaming sin oscilaciones**: `LARP_ARENA_KEEP=512` (`512 MB` comprometidos en RAM, `0` stalls de `VirtualAlloc`), `maxTexUpgradesPerFrame=32` (`2.7×` más upgrades de mips por frame), `LARP_IN_WORLD_PIPELINE_WORKERS=3` (`+50%` carga de PSOs al cambiar de distrito) y eliminación de `LARP_DYN_LOD` oscilatorio (LOD fijo `1.00`).
+     - **Resultado medido en vivo (escena exterior pesada `~5,650 draws` en movimiento)**: picos máximos de frame bajaron de **`504.2 ms → 99.6 ms` (`5×` menos picos)**, jitter cuadro a cuadro de **`437.1 ms → 4.3–6.2 ms` (`70×` más parejo)**, **`0` crashes, `0` TDRs, `0` PSOs dropeados**.
    - **⚡ Overhaul de Carga Ultra-Rápida y Estabilidad `v2.7` (`05-vanguard-fast-load-and-stability.patch`)**:
      - **Precarga Selectiva de Shaders Compute (`LARP_LAZY_COMPUTE=1` + `dispatched-compute.txt`)**: GTA VI crea `2,677` pipelines compute al iniciar, pero solo despacha **`~875` (`32%`)** en toda la sesión. Evita precargar **`~1,800` PSOs compute inutilizados**, reduciendo el arranque al Menú de **`80.6 s → 18.9 s` (`4.3×` más rápido)** y la cola de startup de **`78.3 s → 27.5 s` (`2.8×`)**.
      - **Eliminación del cuello en `created::note()` y `load_disk_text_only()` (`v2.7`)**: omite 81,487 serializaciones/bloqueos innecesarios de subobjetos `created::Record` en modo lazy (bajando el costo acumulado de `create_stream` a `2.67 s` para las 81,487 llamadas!) y evita leer/hashear `249 MB` (`created-pipelines.bin` + `created-shaders.bin`) en BLAKE3 al guardar las listas livianas de texto (`drawn-pipelines.txt`, `dispatched-compute.txt`).
@@ -57,12 +64,13 @@ Integración optimizada para **NVIDIA GeForce GTX 1060 6 GB** (arquitectura Pasc
 3. Renombrá `meshemu\skip.txt` a `meshemu\skip.txt.off` para que no se omita ningún *mesh shader*.
 4. *(Recomendado — `v0.8.1 Vanguard Pascal v2.7`)*:
    - Cloná `https://github.com/CheatoOfficial/pascalvodka` (tag `v0.8.1` / commit `38f857f`).
-   - Copiá `patches\pace.rs` a `crates\larp-gpu\src\pace.rs` y aplicá los 5 parches en orden (verificado limpio sobre `38f857f`):
+   - Copiá `patches\pace.rs` a `crates\larp-gpu\src\pace.rs` y aplicá los **6 parches** en orden (verificado limpio sobre `38f857f`):
      - `git apply patches\01-aura-pacing-and-dyn-lod.patch`
      - `git apply patches\02-mouselook-no-freeze.patch`
      - `git apply patches\03-vanguard-adaptive-shadows-temporal-gi.patch`
      - `git apply patches\04-vanguard-hdd-nvme-streaming.patch`
      - `git apply patches\05-vanguard-fast-load-and-stability.patch`
+     - `git apply patches\06-vanguard-anti-popin-streaming.patch`
    - Compilá con `cargo build --locked --release -p larp` (con `DXC` apuntando a `dxc.exe`).
    - Copiá `target\release\vodka.exe`, `third-party\meshemu\d3d12.dll` y `target\shader-replace\*` a tu carpeta de PascalVODKA.
 5. Copiá los `.cmd`, `ambient-live.txt` y `ultrawide\` de esta carpeta (`pascalvodka-aura\`) a tu carpeta de PascalVODKA.
