@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # 🥔🚀 VIctory-GTX1060-ES — **Modo ULTRA POTATO + v2.9 Vanguard Pascal Anti-Popping & Ultra Fast-Load (PascalVODKA v0.8.1 + AURA)**
 ### Resucitando una **GTX 1060 6 GB de 2016 (10 años de antigüedad)**, GTX 1660 / RTX 2060 y **16–20 GB de RAM**
@@ -32,7 +32,7 @@
 
 <div align="center">
 
-![Gameplay en vivo GTX 1060 6 GB Modo Ultra Potato](docs/demo-gtx1060-ultrapotato.gif)
+[Gameplay en vivo GTX 1060 6 GB Modo Ultra Potato](https://github.com/Lanza17/VIctory-GTX1060-ES/blob/ea2f0d28f34c180757585eae44e8d145cd302bcc/docs/demo-gtx1060-ultrapotato.gif)
 
 *Clip real sin cortes ni ediciÃ³n (`00:47â€“01:05`), recortado de grabaciÃ³n en vivo en una **GTX 1060 6 GB (2016) + Core i5-8400** caminando e interactuando en la prisiÃ³n (**6â€“10 FPS reales**, **~2,550 draw calls/frame**, **0 crashes**).*
 
@@ -46,11 +46,11 @@ Todas las capturas fueron tomadas **en tiempo real** en una **NVIDIA GeForce GTX
 
 | Gameplay en celda â€” **8.4 FPS Â· GPU 99.4 ms Â· VRAM 4.3/5.0 GiB** | Celda interactiva limpia â€” **5.9 FPS Â· 0 manchas Â· KBM nativo** |
 | :---: | :---: |
-| ![Gameplay GTX 1060 8.4 FPS](docs/screenshots/01-prision-8fps-gtx1060.jpg) | ![Celda limpia GTX 1060](docs/screenshots/02-prision-celda-limpia.jpg) |
+| [Gameplay GTX 1060 8.4 FPS](https://github.com/Lanza17/VIctory-GTX1060-ES/blob/ea2f0d28f34c180757585eae44e8d145cd302bcc/docs/screenshots/01-prision-8fps-gtx1060.jpg) | [Celda limpia GTX 1060](https://github.com/Lanza17/VIctory-GTX1060-ES/blob/ea2f0d28f34c180757585eae44e8d145cd302bcc/docs/screenshots/02-prision-celda-limpia.jpg) |
 
 | Avance al pasillo de la prisiÃ³n â€” **6.0 FPS Â· GPU 109.1 ms Â· 0 crashes** |
 | :---: |
-| ![Pasillo prisiÃ³n guardia GTX 1060](docs/screenshots/03-pasillo-prision-guardia.jpg) |
+| [Pasillo prisiÃ³n guardia GTX 1060](https://github.com/Lanza17/VIctory-GTX1060-ES/blob/ea2f0d28f34c180757585eae44e8d145cd302bcc/docs/screenshots/03-pasillo-prision-guardia.jpg) |
 
 ---
 

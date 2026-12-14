@@ -1,5 +1,46 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 61d133a3..7b47f07b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -35,7 +35,7 @@ object = { version = "0.41.0", default-features = false, features = ["read_core"
+ windows-sys = "0.61.2"
+ windows = "0.62.2"
+ windows-core = "0.62.2"
+-blake3 = "1.8.7"
++blake3 = { version = "1.8.7", features = ["prefer_intrinsics"] }
+ memchr = "2.8.3"
+ # x86-64 instruction decoding, for the loader's search of title code (MIT).
+ iced-x86 = { version = "1.22.0", default-features = false, features = ["std", "decoder", "instr_info"] }
+diff --git a/crates/larp-gpu/d3d12ma/seh_guard.c b/crates/larp-gpu/d3d12ma/seh_guard.c
+index 4c9bdea3..53465010 100644
+--- a/crates/larp-gpu/d3d12ma/seh_guard.c
++++ b/crates/larp-gpu/d3d12ma/seh_guard.c
+@@ -40,6 +40,7 @@ static int filter(EXCEPTION_POINTERS *ep, LarpCompilerFault *fault) {
+
+ // Only the COM call is protected. Descriptors, cache and error handling
+ // stay in the caller. A fault may leave a partially initialized output.
++#if defined(_MSC_VER)
+ #define GUARDED_CREATE(name, device_type, desc_type, method)                     \
+     HRESULT name(device_type *device, const desc_type *desc, REFIID iid,        \
+                  void **out, LarpCompilerFault *fault) {                        \
+@@ -50,6 +51,15 @@ static int filter(EXCEPTION_POINTERS *ep, LarpCompilerFault *fault) {
+             return E_FAIL;                                                     \
+         }                                                                      \
+     }
++#else
++#define GUARDED_CREATE(name, device_type, desc_type, method)                     \
++    HRESULT name(device_type *device, const desc_type *desc, REFIID iid,        \
++                 void **out, LarpCompilerFault *fault) {                        \
++        (void)fault;                                                           \
++        (void)filter;                                                          \
++        return method(device, desc, iid, out);                                 \
++    }
++#endif
+
+ GUARDED_CREATE(larp_guard_compute, ID3D12Device, D3D12_COMPUTE_PIPELINE_STATE_DESC,
+                ID3D12Device_CreateComputePipelineState)
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index f69792e..7e12c93 100644
+index f69792e1..7e12c93f 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -15209,6 +15209,7 @@ impl Meter {
@@ -19,7 +60,7 @@ index f69792e..7e12c93 100644
                      crate::xefg::before_present();
                  }
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index 2dfff12..07d301a 100644
+index 2dfff123..07d301a2 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
 @@ -64,6 +64,7 @@ pub mod ffx;
@@ -31,13 +72,13 @@ index 2dfff12..07d301a 100644
  pub mod capture;
  pub mod console;
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index 2e9c883..be2ab4e 100644
+index 2e9c8830..be2ab4eb 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
 @@ -782,6 +782,33 @@ fn draw_scale_value(opts: &[Opt]) -> Option<f64> {
          .and_then(Opt::written)
  }
- 
+
 +/// Scales ONLY distant `lod_scale` and `grass_lod` for `LARP_DYN_LOD`
 +/// without raising `small_cull_threshold`, so tables, chairs, and indoor
 +/// furniture props NEVER get culled when dynamic LOD trims distant detail.
